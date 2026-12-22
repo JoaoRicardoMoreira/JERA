@@ -6,6 +6,7 @@ import { saoPauloDay, saoPauloMonthRange } from '../../common/utils/sao-paulo-da
 import { BankStatementRepository } from './bank-statement.repository';
 import { ConnectionErrorCode, LOCK_LIFETIME_MS } from './bank-sync.repository';
 import { BankSyncSettings } from './bank-sync.settings';
+import { BankCommitmentsDto } from './dto/bank-commitments.dto';
 import { BankMovementQueryDto } from './dto/bank-movement-query.dto';
 import { BankMovementDto } from './dto/bank-movement.dto';
 import {
@@ -19,6 +20,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const FRESH_FOR_MS = 12 * HOUR_MS;
 const RETRY_AFTER_MS = HOUR_MS;
 const KEYS_WARNING_DAYS = 15;
+const COMMITTED_MONTHS = 6;
 
 type Connection = Awaited<ReturnType<BankStatementRepository['findConnections']>>[number];
 
@@ -50,6 +52,34 @@ export class BankStatementService {
       keysExpireOn: settings.secretExpiresOn?.toISOString().slice(0, 10) ?? null,
       accounts: connections.flatMap(toAccounts).sort(missingLast),
       problems: findProblems(sync, connections),
+    };
+  }
+
+  async getCommitments(settings: BankSyncSettings): Promise<BankCommitmentsDto> {
+    const now = new Date();
+    const installments = await this.repository.findFutureInstallments(
+      settings.userId,
+      settings.itemIds,
+      now,
+    );
+    const sum = (items: typeof installments) =>
+      items.reduce((total, { amount }) => total.minus(amount), new Prisma.Decimal(0)).toFixed(2);
+    const [year, month] = saoPauloDay(now).split('-').map(Number);
+
+    return {
+      months: Array.from({ length: COMMITTED_MONTHS }, (_, index) => {
+        const first = new Date(Date.UTC(year, month + index, 1));
+        const prefix = first.toISOString().slice(0, 7);
+
+        return {
+          month: first.getUTCMonth() + 1,
+          year: first.getUTCFullYear(),
+          total: sum(
+            installments.filter(({ occurredAt }) => saoPauloDay(occurredAt).startsWith(prefix)),
+          ),
+        };
+      }),
+      remainingTotal: sum(installments),
     };
   }
 

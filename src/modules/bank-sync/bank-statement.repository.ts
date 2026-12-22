@@ -36,6 +36,25 @@ export class BankStatementRepository {
     });
   }
 
+  /** Parcelas a vencer, das que contam ou ainda vão ser avaliadas. */
+  findFutureInstallments(
+    userId: string,
+    itemIds: string[],
+    after: Date,
+  ): Promise<Pick<BankMovement, 'occurredAt' | 'amount'>[]> {
+    return this.prisma.bankMovement.findMany({
+      where: {
+        account: { connection: { userId, itemId: { in: itemIds } } },
+        removedAt: null,
+        totalInstallments: { not: null },
+        occurredAt: { gt: after },
+        amount: { lt: 0 },
+        OR: [{ outcome: null }, { outcome: { not: 'IGNORED' } }],
+      },
+      select: { occurredAt: true, amount: true },
+    });
+  }
+
   async findMovements(
     accountId: string,
     period: { gte: Date; lt: Date },

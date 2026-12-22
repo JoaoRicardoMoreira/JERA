@@ -31,6 +31,8 @@ export interface TransactionPeriodFilter {
   search?: string;
   /** `null` seleciona os lançamentos sem categoria. */
   categoryId?: string | null;
+  /** Conta ou cartão conectado; `null` seleciona os lançados à mão. */
+  accountId?: string | null;
 }
 
 export interface TransactionHistoryFilter extends TransactionPeriodFilter, PaginationOptions {}

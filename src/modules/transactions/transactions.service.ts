@@ -5,7 +5,7 @@ import { PaginatedResult } from '../../common/interfaces/pagination.interface';
 import { CreateExpenseDto } from './dto/create-expense.dto';
 import { CreateIncomeDto } from './dto/create-income.dto';
 import { TransactionGroupDto } from './dto/transaction-group.dto';
-import { NO_CATEGORY, TransactionQueryDto } from './dto/transaction-query.dto';
+import { NO_ACCOUNT, NO_CATEGORY, TransactionQueryDto } from './dto/transaction-query.dto';
 import { TransactionResponseDto } from './dto/transaction-response.dto';
 import { TransactionTotalsDto } from './dto/transaction-totals.dto';
 import { UpdateTransactionDto } from './dto/update-transaction.dto';
@@ -186,6 +186,7 @@ export class TransactionsService implements TransactionService {
       type: query.type,
       search: query.search,
       categoryId: query.categoryId === NO_CATEGORY ? null : query.categoryId,
+      accountId: query.accountId === NO_ACCOUNT ? null : query.accountId,
     };
   }
 

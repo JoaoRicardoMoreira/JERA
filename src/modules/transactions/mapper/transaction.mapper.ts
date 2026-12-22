@@ -1,7 +1,7 @@
 import { Prisma, Transaction, TransactionType as PrismaTransactionType } from '@prisma/client';
 
 import { TransactionResponseDto } from '../dto/transaction-response.dto';
-import { TransactionEntity } from '../entities/transaction.entity';
+import { TransactionBankInfo, TransactionEntity } from '../entities/transaction.entity';
 import { TransactionType } from '../entities/transaction-type.enum';
 
 type PrismaTransaction = Pick<
@@ -20,6 +20,7 @@ type PrismaTransaction = Pick<
   category?: {
     name: string;
   } | null;
+  bankMovement?: TransactionBankInfo | null;
 };
 
 export class TransactionMapper {
@@ -44,6 +45,7 @@ export class TransactionMapper {
       transaction.updatedAt,
       transaction.deletedAt,
       transaction.category?.name ?? null,
+      transaction.bankMovement ?? null,
     );
   }
 
@@ -56,6 +58,9 @@ export class TransactionMapper {
       categoryName: transaction.categoryName ?? null,
       description: transaction.description,
       occurredAt: transaction.occurredAt.toISOString(),
+      bankAccountId: transaction.bank?.accountId ?? null,
+      installmentNumber: transaction.bank?.installmentNumber ?? null,
+      totalInstallments: transaction.bank?.totalInstallments ?? null,
       createdAt: transaction.createdAt.toISOString(),
       updatedAt: transaction.updatedAt.toISOString(),
     };

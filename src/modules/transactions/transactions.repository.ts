@@ -33,6 +33,11 @@ const MOST_RECENT_FIRST: Prisma.TransactionOrderByWithRelationInput[] = [
   { id: 'desc' },
 ];
 
+const LIST_DETAILS = {
+  category: { select: { name: true } },
+  bankMovement: { select: { accountId: true, installmentNumber: true, totalInstallments: true } },
+} satisfies Prisma.TransactionInclude;
+
 export type ImportTransactionData = CreateTransactionData;
 
 export function buildTransactionCreateData(
@@ -147,13 +152,7 @@ export class TransactionsRepository implements TransactionRepository {
     const [transactions, totalItems] = await this.prisma.$transaction([
       this.prisma.transaction.findMany({
         where,
-        include: {
-          category: {
-            select: {
-              name: true,
-            },
-          },
-        },
+        include: LIST_DETAILS,
         orderBy: MOST_RECENT_FIRST,
         skip: pagination.skip,
         take: pagination.take,
@@ -170,13 +169,7 @@ export class TransactionsRepository implements TransactionRepository {
   async findByPeriod(filter: TransactionPeriodFilter): Promise<TransactionEntity[]> {
     const transactions = await this.prisma.transaction.findMany({
       where: await this.buildPeriodWhere(filter),
-      include: {
-        category: {
-          select: {
-            name: true,
-          },
-        },
-      },
+      include: LIST_DETAILS,
       orderBy: MOST_RECENT_FIRST,
     });
 
@@ -291,6 +284,9 @@ export class TransactionsRepository implements TransactionRepository {
       },
       ...(filter.type ? { type: TransactionMapper.toPrismaType(filter.type) } : {}),
       ...(filter.categoryId !== undefined ? { categoryId: filter.categoryId } : {}),
+      ...(filter.accountId !== undefined
+        ? { bankMovement: filter.accountId ? { accountId: filter.accountId } : null }
+        : {}),
     };
 
     if (!filter.search) {
