@@ -3,6 +3,7 @@ import { CreateExpenseDto } from '../dto/create-expense.dto';
 import { CreateIncomeDto } from '../dto/create-income.dto';
 import { TransactionQueryDto } from '../dto/transaction-query.dto';
 import { TransactionResponseDto } from '../dto/transaction-response.dto';
+import { TransactionTotalsDto } from '../dto/transaction-totals.dto';
 import { UpdateTransactionDto } from '../dto/update-transaction.dto';
 import { TransactionType } from '../entities/transaction-type.enum';
 
@@ -34,6 +35,7 @@ export interface TransactionService {
     userId: string,
     query: TransactionQueryDto,
   ): Promise<PaginatedResult<TransactionResponseDto>>;
+  getTotals(userId: string, query: TransactionQueryDto): Promise<TransactionTotalsDto>;
   getTransactionsForExport(
     userId: string,
     query: TransactionExportQuery,

@@ -23,11 +23,23 @@ export interface UpdateTransactionData {
   occurredAt: Date;
 }
 
-export interface TransactionHistoryFilter extends PaginationOptions {
+export interface TransactionPeriodFilter {
   userId: string;
   month: number;
   year: number;
   type?: TransactionType;
+  search?: string;
+  /** `null` seleciona os lançamentos sem categoria. */
+  categoryId?: string | null;
+}
+
+export interface TransactionHistoryFilter extends TransactionPeriodFilter, PaginationOptions {}
+
+export interface TransactionCategoryTotal {
+  categoryId: string | null;
+  categoryName: string | null;
+  total: string;
+  count: number;
 }
 
 export interface TransactionCategoryReference {
@@ -44,6 +56,8 @@ export interface TransactionRepository {
     data: UpdateTransactionData,
   ): Promise<TransactionEntity | null>;
   findHistory(filter: TransactionHistoryFilter): Promise<PaginatedResult<TransactionEntity>>;
+  findByPeriod(filter: TransactionPeriodFilter): Promise<TransactionEntity[]>;
+  sumByCategory(filter: TransactionPeriodFilter): Promise<TransactionCategoryTotal[]>;
   softDelete(userId: string, transactionId: string): Promise<boolean>;
   findCategoryForUser(
     userId: string,

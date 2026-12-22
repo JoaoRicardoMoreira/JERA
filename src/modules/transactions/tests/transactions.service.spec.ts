@@ -36,6 +36,8 @@ describe('TransactionsService', () => {
       findByIdForUser: jest.fn(),
       update: jest.fn(),
       findHistory: jest.fn(),
+      findByPeriod: jest.fn(),
+      sumByCategory: jest.fn(),
       softDelete: jest.fn(),
       findCategoryForUser: jest.fn(),
     };
@@ -157,6 +159,57 @@ describe('TransactionsService', () => {
     });
     expect(response.items).toHaveLength(1);
     expect(response.meta.totalItems).toBe(1);
+  });
+
+  it.each([
+    ['none', null],
+    [categoryId, categoryId],
+    [undefined, undefined],
+  ])('should translate the category filter %p to %p', async (input, expected) => {
+    repository.findHistory.mockResolvedValue({
+      items: [],
+      meta: {
+        page: 1,
+        limit: 20,
+        totalItems: 0,
+        totalPages: 0,
+        hasNextPage: false,
+        hasPreviousPage: false,
+      },
+    });
+
+    await service.getHistory(userId, {
+      month: 7,
+      year: 2026,
+      search: 'mercado',
+      categoryId: input,
+    });
+
+    const [filter] = repository.findHistory.mock.calls[0];
+    expect(filter.categoryId).toBe(expected);
+    expect(filter.search).toBe('mercado');
+  });
+
+  it('should add up the month totals', async () => {
+    const categories = [
+      { categoryId, categoryName: 'Alimentacao', total: '120.00', count: 3 },
+      { categoryId: null, categoryName: null, total: '50.10', count: 1 },
+    ];
+    repository.sumByCategory.mockResolvedValue(categories);
+
+    await expect(
+      service.getTotals(userId, { month: 7, year: 2026, type: TransactionType.EXPENSE }),
+    ).resolves.toEqual({ total: '170.10', count: 4, categories });
+  });
+
+  it('should return zeroed totals for an empty month', async () => {
+    repository.sumByCategory.mockResolvedValue([]);
+
+    await expect(service.getTotals(userId, { month: 7, year: 2026 })).resolves.toEqual({
+      total: '0.00',
+      count: 0,
+      categories: [],
+    });
   });
 
   it('should update a transaction without changing its type', async () => {

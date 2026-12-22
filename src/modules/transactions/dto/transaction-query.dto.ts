@@ -1,9 +1,22 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsEnum, IsInt, IsOptional, Max, Min } from 'class-validator';
+import {
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+  ValidateIf,
+} from 'class-validator';
 
 import { PaginationQueryDto } from '../../../shared/dto/pagination-query.dto';
 import { TransactionType } from '../entities/transaction-type.enum';
+
+/** Valor de `categoryId` que seleciona os lancamentos sem categoria. */
+export const NO_CATEGORY = 'none';
 
 export class TransactionQueryDto extends PaginationQueryDto {
   @ApiProperty({ example: 7, minimum: 1, maximum: 12 })
@@ -24,4 +37,25 @@ export class TransactionQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsEnum(TransactionType)
   type?: TransactionType;
+
+  @ApiPropertyOptional({
+    description: 'Trecho da descricao; ignora maiusculas e acentos.',
+    example: 'mercado',
+    maxLength: 100,
+  })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() || undefined : value))
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  search?: string;
+
+  @ApiPropertyOptional({
+    description: 'UUID da categoria, ou `none` para lancamentos sem categoria.',
+    example: '6d7f1e72-6b30-49d2-bbb0-5e2dbf0e5b67',
+  })
+  @ValidateIf(
+    ({ categoryId }: TransactionQueryDto) => categoryId !== undefined && categoryId !== NO_CATEGORY,
+  )
+  @IsUUID()
+  categoryId?: string;
 }
