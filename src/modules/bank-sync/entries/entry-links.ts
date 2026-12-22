@@ -1,7 +1,8 @@
-import { Prisma, TransactionType } from '@prisma/client';
+import { Prisma, Transaction, TransactionType } from '@prisma/client';
 
 import { saoPauloDay, saoPauloDayStart } from '../../../common/utils/sao-paulo-date.util';
 import { MovementData } from '../pluggy/pluggy.mapper';
+import { updateTogether } from '../update-together';
 import { directionOf } from './match-existing';
 
 type Tx = Prisma.TransactionClient;
@@ -61,29 +62,49 @@ export async function undoEntry(tx: Tx, movementId: string): Promise<void> {
   }
 }
 
-/** Leva ao lançamento o que mudou no banco, menos os campos que a pessoa já alterou. */
-export async function refreshEntry(
+/** Leva aos lançamentos o que mudou no banco, menos os campos que a pessoa já alterou. */
+export async function refreshEntries(
   tx: Tx,
-  before: MovementData & { id: string },
-  now: MovementData,
+  changed: { stored: MovementData & { id: string }; incoming: MovementData }[],
 ): Promise<void> {
-  const movement = await tx.bankMovement.findUniqueOrThrow({
-    where: { id: before.id },
-    select: { createdEntry: true, transaction: true },
+  const rows = await tx.bankMovement.findMany({
+    where: { id: { in: changed.map(({ stored }) => stored.id) }, createdEntry: true },
+    select: { id: true, transaction: true },
   });
-  const entry = movement.transaction;
+  const entries = new Map(rows.map(({ id, transaction }) => [id, transaction]));
+  const updates: { id: string; data: Prisma.TransactionUpdateManyMutationInput }[] = [];
 
-  if (!movement.createdEntry || !entry) {
-    return;
+  for (const { stored, incoming } of changed) {
+    const entry = entries.get(stored.id);
+
+    if (!entry) {
+      continue;
+    }
+
+    if (directionOf(stored.amount) !== directionOf(incoming.amount)) {
+      await undoEntry(tx, stored.id);
+      await tx.bankMovement.update({ where: { id: stored.id }, data: NO_DESTINATION });
+      continue;
+    }
+
+    const data = changesOf(entry, stored, incoming);
+
+    if (Object.keys(data).length) {
+      updates.push({ id: entry.id, data });
+    }
   }
 
-  if (directionOf(before.amount) !== directionOf(now.amount)) {
-    await undoEntry(tx, before.id);
-    await tx.bankMovement.update({ where: { id: before.id }, data: NO_DESTINATION });
-    return;
-  }
+  await updateTogether(updates, (ids, data) =>
+    tx.transaction.updateMany({ where: { id: { in: ids } }, data }),
+  );
+}
 
-  const data: Prisma.TransactionUpdateInput = {};
+function changesOf(
+  entry: Transaction,
+  before: MovementData,
+  now: MovementData,
+): Prisma.TransactionUpdateManyMutationInput {
+  const data: Prisma.TransactionUpdateManyMutationInput = {};
 
   if (before.amount !== now.amount && entry.amount.equals(absolute(before.amount))) {
     data.amount = absolute(now.amount);
@@ -99,9 +120,7 @@ export async function refreshEntry(
     data.occurredAt = newDate;
   }
 
-  if (Object.keys(data).length) {
-    await tx.transaction.update({ where: { id: entry.id }, data });
-  }
+  return data;
 }
 
 /**

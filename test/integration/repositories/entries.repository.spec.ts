@@ -1,4 +1,4 @@
-import { TransactionType } from '@prisma/client';
+import { PrismaClient, TransactionType } from '@prisma/client';
 
 import { PrismaService } from '../../../src/database/prisma.service';
 import { BankSyncRepository } from '../../../src/modules/bank-sync/bank-sync.repository';
@@ -380,6 +380,52 @@ describeWithTestDatabase('EntriesRepository integration', () => {
 
       await sync([movementData('a', { billDate: new Date('2027-02-10T12:00:00.000Z') })]);
       expect(await dates()).toEqual(['2027-02-10']);
+    });
+
+    // Cada ida ao banco custa a distância até ele: uma por movimento estoura o tempo da transação.
+    it('writes many movements in a few queries', async () => {
+      const counting = new PrismaClient({
+        datasourceUrl: process.env.TEST_DATABASE_URL,
+        log: [{ emit: 'event', level: 'query' }],
+      });
+      let queries = 0;
+      counting.$on('query', () => (queries += 1));
+      const many = (billDate: Date | null) =>
+        Array.from({ length: 60 }, (_, index) =>
+          movementData(`m${index}`, {
+            description: `Loja ${index}`,
+            amount: `-${index + 10}.00`,
+            billDate,
+          }),
+        );
+      const billDate = new Date('2027-02-04T12:00:00.000Z');
+
+      try {
+        await save(many(null));
+        expect(await new EntriesRepository(counting as PrismaService).apply(userId)).toMatchObject({
+          counted: 61,
+        });
+        await new BankSyncRepository(counting as PrismaService).saveAccount(
+          bank.connectionId,
+          { ...account, pluggyId: bank.account.pluggyId },
+          [...many(billDate), other],
+          ENTRIES_FROM,
+          new Date('2027-01-11T15:00:00.000Z'),
+        );
+      } finally {
+        await counting.$disconnect();
+      }
+
+      const saved = await prisma.bankMovement.findMany({ include: { transaction: true } });
+      expect(saved).toHaveLength(61);
+      for (const { description, amount, transaction, createdEntry, ...row } of saved) {
+        expect(transaction).toMatchObject({ description, amount: amount.abs() });
+        expect(createdEntry).toBe(true);
+        expect(transaction?.occurredAt).toEqual(
+          row.pluggyId === 'other' ? new Date('2027-01-10T12:00:00.000Z') : billDate,
+        );
+      }
+      expect(queries).toBeLessThan(61);
     });
 
     it('undoes a movement that is gone and brings it back', async () => {

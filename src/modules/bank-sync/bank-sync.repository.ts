@@ -3,10 +3,11 @@ import { BankMovement } from '@prisma/client';
 
 import { saoPauloDay } from '../../common/utils/sao-paulo-date.util';
 import { PrismaService } from '../../database/prisma.service';
-import { lockEntries, NO_DESTINATION, refreshEntry, undoEntry } from './entries/entry-links';
+import { lockEntries, NO_DESTINATION, refreshEntries, undoEntry } from './entries/entry-links';
 import { PluggyError, PluggyErrorCode } from './pluggy/pluggy.client';
 import { AccountData, MovementData } from './pluggy/pluggy.mapper';
 import { reconcileMovements, StoredMovement } from './reconcile-movements';
+import { updateTogether } from './update-together';
 
 export type ConnectionErrorCode =
   'NEEDS_AUTHORIZATION' | 'ITEM_NOT_FOUND' | 'UPDATING' | 'PARTIAL' | 'UNAVAILABLE';
@@ -110,13 +111,14 @@ export class BankSyncRepository {
         }
 
         const changed = matched.filter(({ stored: before, incoming }) => differs(before, incoming));
-        for (const { stored: before, incoming } of changed) {
-          await refreshEntry(tx, before, incoming);
-          await tx.bankMovement.update({
-            where: { id: before.id },
-            data: { ...incoming, missingSince: null, removedAt: null },
-          });
-        }
+        await refreshEntries(tx, changed);
+        await updateTogether(
+          changed.map(({ stored: before, incoming }) => ({
+            id: before.id,
+            data: { ...changesIn(before, incoming), missingSince: null, removedAt: null },
+          })),
+          (ids, data) => tx.bankMovement.updateMany({ where: { id: { in: ids } }, data }),
+        );
 
         await tx.bankMovement.createMany({
           data: created.map((item) => ({ ...item, accountId })),
@@ -163,8 +165,14 @@ function differs(stored: StoredMovement, incoming: MovementData): boolean {
   return (
     stored.missingSince !== null ||
     stored.removedAt !== null ||
-    (Object.keys(incoming) as (keyof MovementData)[]).some(
-      (key) => stored[key]?.valueOf() !== incoming[key]?.valueOf(),
-    )
+    Object.keys(changesIn(stored, incoming)).length > 0
+  );
+}
+
+function changesIn(stored: StoredMovement, incoming: MovementData): Partial<MovementData> {
+  return Object.fromEntries(
+    (Object.keys(incoming) as (keyof MovementData)[])
+      .filter((key) => stored[key]?.valueOf() !== incoming[key]?.valueOf())
+      .map((key) => [key, incoming[key]]),
   );
 }
