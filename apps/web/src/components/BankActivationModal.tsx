@@ -41,14 +41,15 @@ export function BankActivationModal({ onClose }: { onClose(): void }) {
         <>
           <p className="modal-note">
             No cartão, cada compra conta no mês da fatura. Entram as faturas que vencem a partir de{' '}
-            {date(data.startDate)}, mesmo com compras feitas antes.
+            {date(data.startDate)}, mesmo com compras feitas antes. Se você já lançou uma dessas
+            faturas direto em Despesas, exclua o lançamento para não contar duas vezes.
           </p>
           {data.bills.length > 0 && (
             <fieldset className="bank-options">
               <legend>
                 Marque a fatura dos cartões que aparecem no Extrato. Ela deixa de contar, porque as
-                compras vão entrar uma a uma. Não marque a fatura de um cartão que não está
-                conectado.
+                compras vão entrar uma a uma. Se já foi paga, o lançamento dela também sai. Não
+                marque a fatura de um cartão que não está conectado.
               </legend>
               {data.bills.map((bill) => (
                 <label className="check-label" key={bill.id}>
@@ -63,6 +64,7 @@ export function BankActivationModal({ onClose }: { onClose(): void }) {
                     <small>
                       {money(bill.amount)} · {bill.kind === 'RECURRENCE' ? 'recorrente, ' : ''}
                       vence em {date(bill.dueDate)}
+                      {bill.paid && ' · já paga'}
                     </small>
                   </span>
                 </label>

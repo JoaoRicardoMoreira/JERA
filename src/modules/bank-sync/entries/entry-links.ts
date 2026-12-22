@@ -104,6 +104,15 @@ export async function refreshEntry(
   }
 }
 
+/**
+ * Contas recorrentes cobradas no cartão que pesam no período pela fatura. A cobrança seguinte só cai
+ * na próxima fatura, então a recorrência não deve ser prevista de novo no mesmo mês.
+ */
+export const chargedOnInvoice = (period: { gte: Date; lt: Date }): Prisma.PayableWhereInput => ({
+  recurrenceId: { not: null },
+  transaction: { deletedAt: null, occurredAt: period, bankMovement: { billDate: { not: null } } },
+});
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const BILL_WINDOW_MS = 5 * DAY_MS;
 

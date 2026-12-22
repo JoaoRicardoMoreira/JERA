@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, RecurrenceFrequency, RecurrenceStatus, TransactionType } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
+import { chargedOnInvoice } from '../bank-sync/entries/entry-links';
 import {
   DashboardCategorySpendingEntity,
   DashboardGoalEntity,
@@ -64,11 +65,13 @@ export class DashboardRepositoryImpl implements DashboardRepository {
       this.prisma.payable.findMany({
         where: {
           userId: period.userId,
-          competenceMonth: period.month,
-          competenceYear: period.year,
           status: 'PAID',
           recurrenceId: { not: null },
           deletedAt: null,
+          OR: [
+            { competenceMonth: period.month, competenceYear: period.year },
+            chargedOnInvoice({ gte: periodStart, lt: periodEnd }),
+          ],
         },
         select: { recurrenceId: true },
       }),

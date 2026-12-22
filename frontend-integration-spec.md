@@ -890,7 +890,7 @@ interface BankBill {
 // GET /bank/activation
 interface BankActivation {
   startDate: string;
-  bills: (BankBill & { looksLikeInvoice: boolean })[];
+  bills: (BankBill & { looksLikeInvoice: boolean; paid: boolean })[]; // paid: marcar tira o lancamento
 }
 
 // GET /bank/commitments: os proximos 6 meses e tudo que ainda vai vencer.

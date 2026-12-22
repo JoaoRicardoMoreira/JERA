@@ -122,7 +122,9 @@ Vale para movimentos que contam a partir da data de início, inclusive parcelas 
 na fatura de janeiro é um gasto de janeiro, à vista ou parcelada. O lançamento fica no dia do vencimento da fatura e
 mostra o dia da compra. O Extrato do cartão também é separado por fatura. A ligação com contas cadastradas continua
 comparando o dia da compra com o vencimento da conta. Se o banco não informar a fatura, vale o dia da compra; se
-deixar de informar, vale a última informada.
+deixar de informar, vale a última informada. Um lançamento que a pessoa digitou fica na data que ela escolheu, mesmo
+ligado a uma compra do cartão. Uma assinatura cadastrada e cobrada no cartão pesa uma vez por mês, pela fatura: a
+cobrança seguinte, que só cai na próxima, não é prevista de novo no mesmo mês.
 
 A data é convertida para Brasília e salva às 12:00 UTC, como os lançamentos manuais.
 
@@ -187,7 +189,8 @@ Ciclo somaria.
 **Primeira ativação.** Antes de criar lançamentos, uma tela mostra as recorrências e contas pendentes e pergunta
 quais são a **fatura do cartão**. As marcadas deixam de valer a partir da data de início: a recorrência é encerrada
 e as contas pendentes, canceladas. Sem isso, a fatura somaria com as compras. A mesma tela lembra que entram
-as faturas que vencem a partir da data de início, mesmo com compras feitas antes.
+as faturas que vencem a partir da data de início, mesmo com compras feitas antes. A lista inclui faturas já pagas
+no Jera: marcar uma delas também tira o lançamento do pagamento.
 
 **Assentamento.** O mês passa a ser fechado no dia 6 do mês seguinte, para dar tempo de os últimos movimentos
 chegarem. Pontos ganhos continuam sem diminuir, como hoje.

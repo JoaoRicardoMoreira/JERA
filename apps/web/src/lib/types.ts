@@ -129,7 +129,7 @@ export interface BankBill {
 }
 export interface BankActivation {
   startDate: string;
-  bills: (BankBill & { looksLikeInvoice: boolean })[];
+  bills: (BankBill & { looksLikeInvoice: boolean; paid: boolean })[];
 }
 export interface BankCommitments {
   months: { month: number; year: number; total: string }[];

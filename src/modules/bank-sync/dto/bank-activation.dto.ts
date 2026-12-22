@@ -24,6 +24,9 @@ export class BankBillDto {
 export class BankInvoiceCandidateDto extends BankBillDto {
   @ApiProperty({ description: 'O nome sugere que e a fatura de um cartao.' })
   looksLikeInvoice: boolean;
+
+  @ApiProperty({ description: 'Ja foi paga no Jera; marcar tira tambem o lancamento dela.' })
+  paid: boolean;
 }
 
 export class BankActivationDto {

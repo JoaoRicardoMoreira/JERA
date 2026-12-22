@@ -377,6 +377,9 @@ describeWithTestDatabase('EntriesRepository integration', () => {
 
       await sync([movementData('a', { status: 'PENDING' })]);
       expect(await dates()).toEqual(['2027-02-04']);
+
+      await sync([movementData('a', { billDate: new Date('2027-02-10T12:00:00.000Z') })]);
+      expect(await dates()).toEqual(['2027-02-10']);
     });
 
     it('undoes a movement that is gone and brings it back', async () => {

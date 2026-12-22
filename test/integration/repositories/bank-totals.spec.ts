@@ -1,15 +1,17 @@
 import { TransactionsRepository } from '../../../src/modules/transactions/transactions.repository';
 import { PrismaService } from '../../../src/database/prisma.service';
+import { CyclesService } from '../../../src/modules/cycles/cycles.service';
 import { DashboardRepositoryImpl } from '../../../src/modules/dashboard/dashboard.repository';
 import { DashboardServiceImpl } from '../../../src/modules/dashboard/dashboard.service';
 import { SettlementService } from '../../../src/modules/settlement/settlement.service';
 import { BankStatementRepository } from '../../../src/modules/bank-sync/bank-statement.repository';
 import { BankStatementService } from '../../../src/modules/bank-sync/bank-statement.service';
 import { EntriesRepository } from '../../../src/modules/bank-sync/entries/entries.repository';
-import { createTestBank, fakeDate } from '../helpers/bank';
+import { createTestBank, createTestPayable, fakeDate } from '../helpers/bank';
 import {
   cleanupDatabase,
   createPrismaService,
+  createTestRecurrence,
   createTestTransaction,
   createTestUser,
   describeWithTestDatabase,
@@ -83,6 +85,48 @@ describeWithTestDatabase('Bank entries in lists and totals', () => {
       totalInstallments: 10,
       purchasedAt: null,
     });
+  });
+
+  it('projects a subscription charged to the card once a month', async () => {
+    const subscription = await createTestRecurrence(prisma, {
+      userId,
+      amount: '40.00',
+      startDate: new Date('2026-06-22T12:00:00.000Z'),
+    });
+    const charge = (id: string, day: string, bill: string) =>
+      bank.add(id, {
+        accountId: bank.card.id,
+        amount: '-40.00',
+        occurredAt: new Date(`${day}T15:00:00.000Z`),
+        billDate: new Date(`${bill}T12:00:00.000Z`),
+      });
+    const expenses = async (month: number) => {
+      const period = { month, year: 2027 };
+      const dashboard = new DashboardServiceImpl(new DashboardRepositoryImpl(prisma));
+
+      return [
+        (await dashboard.getMonthlySummary(userId, period)).totalExpense,
+        (await new CyclesService(prisma).getOverview(userId, period)).map.projectedExpense,
+      ];
+    };
+    const once = ['40.00', '40.00'];
+
+    await charge('december', '2026-12-22', '2027-01-04');
+    await new EntriesRepository(prisma).apply(userId);
+    expect(await expenses(1)).toEqual(once);
+
+    // A conta de janeiro já gerada também não soma: a cobrança dela vai cair na fatura de fevereiro.
+    await createTestPayable(prisma, userId, {
+      recurrenceId: subscription.id,
+      amount: '40.00',
+      dueDate: new Date('2027-01-22T12:00:00.000Z'),
+    });
+    expect(await expenses(1)).toEqual(once);
+
+    await charge('january', '2027-01-22', '2027-02-04');
+    await new EntriesRepository(prisma).apply(userId);
+    expect(await expenses(1)).toEqual(once);
+    expect(await expenses(2)).toEqual(once);
   });
 
   it('counts and lists a card purchase in the month of its invoice', async () => {
