@@ -202,6 +202,20 @@ describe('TransactionsService', () => {
     ).resolves.toEqual({ total: '170.10', count: 4, categories });
   });
 
+  it('should group the whole filtered month', async () => {
+    repository.findByPeriod.mockResolvedValue([transaction]);
+
+    await expect(
+      service.getGroups(userId, { month: 7, year: 2026, categoryId: 'none' }),
+    ).resolves.toMatchObject([{ name: 'Mercado', count: 1, total: '125.50' }]);
+    expect(repository.findByPeriod).toHaveBeenCalledWith({
+      userId,
+      month: 7,
+      year: 2026,
+      categoryId: null,
+    });
+  });
+
   it('should return zeroed totals for an empty month', async () => {
     repository.sumByCategory.mockResolvedValue([]);
 

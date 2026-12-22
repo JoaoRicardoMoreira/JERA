@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { PaginatedResult } from '../../common/interfaces/pagination.interface';
 import { CreateExpenseDto } from './dto/create-expense.dto';
 import { CreateIncomeDto } from './dto/create-income.dto';
+import { TransactionGroupDto } from './dto/transaction-group.dto';
 import { NO_CATEGORY, TransactionQueryDto } from './dto/transaction-query.dto';
 import { TransactionResponseDto } from './dto/transaction-response.dto';
 import { TransactionTotalsDto } from './dto/transaction-totals.dto';
@@ -21,6 +22,7 @@ import {
   TransactionService,
 } from './interfaces/transaction-service.interface';
 import { TransactionMapper } from './mapper/transaction.mapper';
+import { groupByMerchant } from './transaction-groups';
 import { ImportTransactionData, TransactionExportFilter } from './transactions.repository';
 import { TransactionValidator } from './validators/transaction.validator';
 
@@ -73,6 +75,14 @@ export class TransactionsService implements TransactionService {
       count: categories.reduce((sum, category) => sum + category.count, 0),
       categories,
     };
+  }
+
+  async getGroups(userId: string, query: TransactionQueryDto): Promise<TransactionGroupDto[]> {
+    const transactions = await this.transactionsRepository.findByPeriod(
+      this.buildPeriodFilter(userId, query),
+    );
+
+    return groupByMerchant(transactions.map(TransactionMapper.toResponse));
   }
 
   async updateTransaction(

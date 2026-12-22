@@ -1,6 +1,7 @@
 import { PaginatedResult } from '../../../common/interfaces/pagination.interface';
 import { CreateExpenseDto } from '../dto/create-expense.dto';
 import { CreateIncomeDto } from '../dto/create-income.dto';
+import { TransactionGroupDto } from '../dto/transaction-group.dto';
 import { TransactionQueryDto } from '../dto/transaction-query.dto';
 import { TransactionResponseDto } from '../dto/transaction-response.dto';
 import { TransactionTotalsDto } from '../dto/transaction-totals.dto';
@@ -36,6 +37,7 @@ export interface TransactionService {
     query: TransactionQueryDto,
   ): Promise<PaginatedResult<TransactionResponseDto>>;
   getTotals(userId: string, query: TransactionQueryDto): Promise<TransactionTotalsDto>;
+  getGroups(userId: string, query: TransactionQueryDto): Promise<TransactionGroupDto[]>;
   getTransactionsForExport(
     userId: string,
     query: TransactionExportQuery,
