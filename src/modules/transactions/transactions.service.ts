@@ -1,15 +1,19 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 
 import { PaginatedResult } from '../../common/interfaces/pagination.interface';
 import { CreateExpenseDto } from './dto/create-expense.dto';
 import { CreateIncomeDto } from './dto/create-income.dto';
-import { TransactionQueryDto } from './dto/transaction-query.dto';
+import { TransactionGroupDto } from './dto/transaction-group.dto';
+import { NO_CATEGORY, TransactionQueryDto } from './dto/transaction-query.dto';
 import { TransactionResponseDto } from './dto/transaction-response.dto';
+import { TransactionTotalsDto } from './dto/transaction-totals.dto';
 import { UpdateTransactionDto } from './dto/update-transaction.dto';
 import { TransactionEntity } from './entities/transaction.entity';
 import { TransactionType } from './entities/transaction-type.enum';
 import {
   TRANSACTIONS_REPOSITORY,
+  TransactionPeriodFilter,
   TransactionRepository,
 } from './interfaces/transaction-repository.interface';
 import {
@@ -18,6 +22,7 @@ import {
   TransactionService,
 } from './interfaces/transaction-service.interface';
 import { TransactionMapper } from './mapper/transaction.mapper';
+import { groupByMerchant } from './transaction-groups';
 import { ImportTransactionData, TransactionExportFilter } from './transactions.repository';
 import { TransactionValidator } from './validators/transaction.validator';
 
@@ -47,10 +52,7 @@ export class TransactionsService implements TransactionService {
     query: TransactionQueryDto,
   ): Promise<PaginatedResult<TransactionResponseDto>> {
     const result = await this.transactionsRepository.findHistory({
-      userId,
-      month: query.month,
-      year: query.year,
-      type: query.type,
+      ...this.buildPeriodFilter(userId, query),
       page: query.page,
       limit: query.limit,
     });
@@ -59,6 +61,28 @@ export class TransactionsService implements TransactionService {
       items: result.items.map(TransactionMapper.toResponse),
       meta: result.meta,
     };
+  }
+
+  async getTotals(userId: string, query: TransactionQueryDto): Promise<TransactionTotalsDto> {
+    const categories = await this.transactionsRepository.sumByCategory(
+      this.buildPeriodFilter(userId, query),
+    );
+
+    return {
+      total: categories
+        .reduce((sum, category) => sum.plus(category.total), new Prisma.Decimal(0))
+        .toFixed(2),
+      count: categories.reduce((sum, category) => sum + category.count, 0),
+      categories,
+    };
+  }
+
+  async getGroups(userId: string, query: TransactionQueryDto): Promise<TransactionGroupDto[]> {
+    const transactions = await this.transactionsRepository.findByPeriod(
+      this.buildPeriodFilter(userId, query),
+    );
+
+    return groupByMerchant(transactions.map(TransactionMapper.toResponse));
   }
 
   async updateTransaction(
@@ -152,6 +176,17 @@ export class TransactionsService implements TransactionService {
     });
 
     return TransactionMapper.toResponse(transaction);
+  }
+
+  private buildPeriodFilter(userId: string, query: TransactionQueryDto): TransactionPeriodFilter {
+    return {
+      userId,
+      month: query.month,
+      year: query.year,
+      type: query.type,
+      search: query.search,
+      categoryId: query.categoryId === NO_CATEGORY ? null : query.categoryId,
+    };
   }
 
   private normalizeDescription(description?: string): string | undefined {

@@ -38,6 +38,27 @@ export interface Transaction {
   description: string | null;
   occurredAt: string;
 }
+export interface TransactionPage {
+  items: Transaction[];
+  meta: { page: number; limit: number; totalItems: number; totalPages: number };
+}
+export interface TransactionTotals {
+  total: string;
+  count: number;
+  categories: {
+    categoryId: string | null;
+    categoryName: string | null;
+    total: string;
+    count: number;
+  }[];
+}
+export interface TransactionGroup {
+  key: string;
+  name: string;
+  count: number;
+  total: string;
+  items: Transaction[];
+}
 export interface Summary {
   totalIncome: string;
   totalExpense: string;

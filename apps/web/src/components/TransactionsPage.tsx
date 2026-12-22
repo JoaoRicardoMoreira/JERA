@@ -1,26 +1,28 @@
 'use client';
 import Image from 'next/image';
 import { useState } from 'react';
-import { date, money } from '@/lib/api';
+import { errorMessage, money } from '@/lib/api';
 import { useFinance } from './FinanceProvider';
 import { PageChrome } from './PageChrome';
+import { TransactionList } from './TransactionList';
 import { TransactionModal } from './TransactionModal';
+import { useTransactionTotals } from './useTransactions';
 import type { Transaction, TransactionType } from '@/lib/types';
 export function TransactionsPage({ type }: { type: TransactionType }) {
-  const { data, remove, valuesVisible } = useFinance();
+  const { valuesVisible } = useFinance();
+  const totals = useTransactionTotals(type);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Transaction | null>(null);
-  const items = data.transactions.filter((t) => t.type === type);
-  const total = type === 'INCOME' ? data.summary.totalIncome : data.summary.totalExpense;
-  const breakdown = Object.values(
-    items.reduce<Record<string, { name: string; value: number }>>((acc, t) => {
-      const key = t.categoryName || 'Sem categoria';
-      acc[key] ??= { name: key, value: 0 };
-      acc[key].value += Number(t.amount);
-      return acc;
-    }, {}),
-  );
+  // Enquanto a resposta não chega, os números exibidos ainda são os do mês anterior.
+  const stale = totals.isPending || totals.isPlaceholderData || undefined;
+  const total = totals.data?.total ?? '0';
+  const count = totals.data?.count ?? 0;
+  const breakdown = (totals.data?.categories ?? []).map((category) => ({
+    name: category.categoryName || 'Sem categoria',
+    value: Number(category.total),
+  }));
   const showMoney = (value: string | number) => (valuesVisible ? money(value) : 'R$ ••••••');
+  const showTotal = () => (totals.data ? showMoney(total) : '—');
   return (
     <>
       <PageChrome
@@ -47,8 +49,16 @@ export function TransactionsPage({ type }: { type: TransactionType }) {
           type === 'INCOME' ? 'income-page' : 'expense-page'
         }`}
       >
+        {totals.error && (
+          <div className="error" role="alert">
+            {errorMessage(totals.error)}{' '}
+            <button className="text-button" onClick={() => void totals.refetch()}>
+              Tentar de novo
+            </button>
+          </div>
+        )}
         {type === 'INCOME' ? (
-          <section className="income-hero">
+          <section className="income-hero" data-stale={stale}>
             <div className="income-hero-art" aria-hidden="true">
               <Image
                 src="/brand/jera-card-income.jpg"
@@ -61,13 +71,16 @@ export function TransactionsPage({ type }: { type: TransactionType }) {
             </div>
             <div className="income-hero-copy">
               <span className="eyebrow">Recursos recebidos</span>
-              <h1>+ {showMoney(total)}</h1>
-              <p>
-                <strong>{items.length}</strong> entradas registradas
-                <span aria-hidden="true">·</span>
-                <strong>{breakdown.length}</strong>{' '}
-                {breakdown.length === 1 ? 'categoria' : 'categorias'}
-              </p>
+              <h1>+ {showTotal()}</h1>
+              {totals.data && (
+                <p>
+                  <strong>{count}</strong>{' '}
+                  {count === 1 ? 'entrada registrada' : 'entradas registradas'}
+                  <span aria-hidden="true">·</span>
+                  <strong>{breakdown.length}</strong>{' '}
+                  {breakdown.length === 1 ? 'categoria' : 'categorias'}
+                </p>
+              )}
               <button
                 className="button glass"
                 onClick={() => {
@@ -80,7 +93,7 @@ export function TransactionsPage({ type }: { type: TransactionType }) {
             </div>
           </section>
         ) : (
-          <section className="expense-hero">
+          <section className="expense-hero" data-stale={stale}>
             <div className="expense-hero-art" aria-hidden="true">
               <Image
                 src="/brand/jera-card-expenses.jpg"
@@ -93,13 +106,15 @@ export function TransactionsPage({ type }: { type: TransactionType }) {
             </div>
             <div className="expense-hero-copy">
               <span className="eyebrow">Recursos utilizados</span>
-              <h1>- {showMoney(total)}</h1>
-              <p>
-                <strong>{items.length}</strong> saídas registradas
-                <span aria-hidden="true">·</span>
-                <strong>{breakdown.length}</strong>{' '}
-                {breakdown.length === 1 ? 'categoria' : 'categorias'}
-              </p>
+              <h1>- {showTotal()}</h1>
+              {totals.data && (
+                <p>
+                  <strong>{count}</strong> {count === 1 ? 'saída registrada' : 'saídas registradas'}
+                  <span aria-hidden="true">·</span>
+                  <strong>{breakdown.length}</strong>{' '}
+                  {breakdown.length === 1 ? 'categoria' : 'categorias'}
+                </p>
+              )}
               <button
                 className="button expense-glass"
                 onClick={() => {
@@ -113,7 +128,7 @@ export function TransactionsPage({ type }: { type: TransactionType }) {
           </section>
         )}
         {type === 'EXPENSE' && (
-          <section className="expense-breakdown-section">
+          <section className="expense-breakdown-section" data-stale={stale}>
             <div className="transactions-list-heading expense-heading">
               <div>
                 <span className="eyebrow">Distribuição</span>
@@ -143,72 +158,13 @@ export function TransactionsPage({ type }: { type: TransactionType }) {
             </div>
           </section>
         )}
-        <div className="transactions-list-heading">
-          <div>
-            <span className="eyebrow">Histórico</span>
-            <h2>{type === 'INCOME' ? 'Entradas do período' : 'Saídas do período'}</h2>
-          </div>
-          <span>
-            {items.length} {items.length === 1 ? 'lançamento' : 'lançamentos'}
-          </span>
-        </div>
-        <div className={`table-shell ${type === 'INCOME' ? 'income-table' : 'expense-table'}`}>
-          <table>
-            <thead>
-              <tr>
-                <th>Data</th>
-                <th>Descrição</th>
-                <th>Categoria</th>
-                <th className="right">Valor</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((t) => (
-                <tr key={t.id}>
-                  <td>{date(t.occurredAt)}</td>
-                  <td>
-                    <b>{t.description || 'Sem descrição'}</b>
-                  </td>
-                  <td>
-                    <span className="pill">{t.categoryName || 'Sem categoria'}</span>
-                  </td>
-                  <td className={`right ${type === 'INCOME' ? 'income' : ''}`}>
-                    {type === 'INCOME' ? '+' : '-'} {showMoney(t.amount)}
-                  </td>
-                  <td>
-                    <div className="table-actions">
-                      <button
-                        className="text-button"
-                        onClick={() => {
-                          setEditing(t);
-                          setOpen(true);
-                        }}
-                      >
-                        Editar
-                      </button>
-                      <button
-                        className="text-button delete"
-                        onClick={() =>
-                          confirm('Excluir este lançamento?') && remove(`/transactions/${t.id}`)
-                        }
-                      >
-                        Excluir
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {!items.length && (
-                <tr>
-                  <td colSpan={5} className="empty">
-                    Nenhuma {type === 'INCOME' ? 'receita' : 'despesa'} neste período
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        <TransactionList
+          type={type}
+          onEdit={(transaction) => {
+            setEditing(transaction);
+            setOpen(true);
+          }}
+        />
       </section>
       {open && (
         <TransactionModal

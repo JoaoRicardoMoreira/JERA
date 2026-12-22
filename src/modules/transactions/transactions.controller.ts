@@ -32,8 +32,10 @@ import { RequestUser } from '../../common/interfaces/request-user.interface';
 import { Permission } from '../auth/entities/permission.enum';
 import { CreateExpenseDto } from './dto/create-expense.dto';
 import { CreateIncomeDto } from './dto/create-income.dto';
+import { TransactionGroupDto } from './dto/transaction-group.dto';
 import { TransactionQueryDto } from './dto/transaction-query.dto';
 import { TransactionResponseDto } from './dto/transaction-response.dto';
+import { TransactionTotalsDto } from './dto/transaction-totals.dto';
 import { UpdateTransactionDto } from './dto/update-transaction.dto';
 import { TransactionsService } from './transactions.service';
 import { TransactionValidator } from './validators/transaction.validator';
@@ -93,7 +95,7 @@ export class TransactionsController {
   @Permissions(Permission.TRANSACTIONS_READ)
   @ApiOperation({
     summary: 'Lista historico mensal de transacoes.',
-    description: 'Filtra transacoes ativas por usuario, mes, ano e tipo opcional.',
+    description: 'Filtra transacoes ativas por mes e ano, com tipo, busca e categoria opcionais.',
   })
   @ApiOkResponse({ type: TransactionResponseDto, isArray: true })
   @ApiBadRequestResponse({ description: 'Query string invalida ou fora das regras de validacao.' })
@@ -106,6 +108,44 @@ export class TransactionsController {
     const userId = this.transactionValidator.ensureAuthenticatedUserId(user?.id);
 
     return this.transactionsService.getHistory(userId, query);
+  }
+
+  @Get('totals')
+  @Permissions(Permission.TRANSACTIONS_READ)
+  @ApiOperation({
+    summary: 'Soma e conta as transacoes do mes inteiro, por categoria.',
+    description: 'Aceita os mesmos filtros do historico; `page` e `limit` sao ignorados.',
+  })
+  @ApiOkResponse({ type: TransactionTotalsDto })
+  @ApiBadRequestResponse({ description: 'Query string invalida ou fora das regras de validacao.' })
+  @ApiUnauthorizedResponse({ description: 'JWT ausente, invalido ou usuario sem contexto.' })
+  @ApiForbiddenResponse({ description: 'Usuario autenticado sem permissao para ler transacoes.' })
+  async getTotals(
+    @CurrentUser() user: RequestUser | undefined,
+    @Query() query: TransactionQueryDto,
+  ): Promise<TransactionTotalsDto> {
+    const userId = this.transactionValidator.ensureAuthenticatedUserId(user?.id);
+
+    return this.transactionsService.getTotals(userId, query);
+  }
+
+  @Get('groups')
+  @Permissions(Permission.TRANSACTIONS_READ)
+  @ApiOperation({
+    summary: 'Agrupa as transacoes do mes inteiro por estabelecimento.',
+    description: 'Aceita os mesmos filtros do historico; `page` e `limit` sao ignorados.',
+  })
+  @ApiOkResponse({ type: TransactionGroupDto, isArray: true })
+  @ApiBadRequestResponse({ description: 'Query string invalida ou fora das regras de validacao.' })
+  @ApiUnauthorizedResponse({ description: 'JWT ausente, invalido ou usuario sem contexto.' })
+  @ApiForbiddenResponse({ description: 'Usuario autenticado sem permissao para ler transacoes.' })
+  async getGroups(
+    @CurrentUser() user: RequestUser | undefined,
+    @Query() query: TransactionQueryDto,
+  ): Promise<TransactionGroupDto[]> {
+    const userId = this.transactionValidator.ensureAuthenticatedUserId(user?.id);
+
+    return this.transactionsService.getGroups(userId, query);
   }
 
   @Put(':id')
