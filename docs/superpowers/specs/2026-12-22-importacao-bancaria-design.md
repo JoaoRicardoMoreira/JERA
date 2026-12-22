@@ -112,7 +112,8 @@ a janela consultada cobrindo sua data. Aí a ligação dele é desfeita (ver "De
 as regras rodam de novo.
 
 **Tela Extrato.** Lista por conta e mês, com o destino de cada movimento: virou lançamento, para revisar,
-ou não conta (com o motivo). É possível mudar o destino ali.
+ou não conta (com o motivo). É possível mudar o destino ali. No topo, os totais do mês para conferir com o app do
+banco: a fatura do cartão (compras menos estornos, sem os pagamentos), ou quanto entrou e saiu da conta.
 
 ### 3. Lançamentos automáticos
 

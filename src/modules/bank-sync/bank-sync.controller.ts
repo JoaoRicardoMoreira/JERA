@@ -19,14 +19,13 @@ import {
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 
-import { PaginatedResult } from '../../common/interfaces/pagination.interface';
 import { BankStatementService } from './bank-statement.service';
 import { BankSyncGuard } from './bank-sync.guard';
 import { BankSyncService } from './bank-sync.service';
 import { BANK_SYNC_SETTINGS, BankSyncSettings } from './bank-sync.settings';
 import { BankCommitmentsDto } from './dto/bank-commitments.dto';
 import { BankMovementQueryDto } from './dto/bank-movement-query.dto';
-import { BankMovementDto } from './dto/bank-movement.dto';
+import { BankMovementDto, BankMovementPage } from './dto/bank-movement.dto';
 import { BankStatusDto, BankSyncStartedDto } from './dto/bank-status.dto';
 
 @ApiTags('Bank')
@@ -70,9 +69,11 @@ export class BankSyncController {
   }
 
   @Get('movements')
-  @ApiOperation({ summary: 'Movimentos de uma conta no mes, do mais recente ao mais antigo.' })
+  @ApiOperation({
+    summary: 'Movimentos de uma conta no mes, do mais recente ao mais antigo, e os totais dele.',
+  })
   @ApiOkResponse({ type: BankMovementDto, isArray: true })
-  getMovements(@Query() query: BankMovementQueryDto): Promise<PaginatedResult<BankMovementDto>> {
+  getMovements(@Query() query: BankMovementQueryDto): Promise<BankMovementPage> {
     return this.bankStatementService.getMovements(this.settings, query);
   }
 }

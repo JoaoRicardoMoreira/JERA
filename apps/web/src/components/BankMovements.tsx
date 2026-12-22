@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { errorMessage, money } from '@/lib/api';
-import type { BankAccount, BankMovement } from '@/lib/types';
+import type { BankAccount, BankMovement, BankMovementPage } from '@/lib/types';
 import { useFinance } from './FinanceProvider';
 import { BANK_PAGE_SIZE, bankDay, useBankMovements } from './useBank';
 
@@ -58,6 +58,14 @@ export function BankMovements({
           </button>
         </div>
       )}
+      {Boolean(count) && query.data?.totals && (
+        <MonthTotals
+          account={account}
+          totals={query.data.totals}
+          upcoming={isUpcoming(month, year)}
+          busy={query.isPlaceholderData}
+        />
+      )}
       {waiting && <p className="list-message">Carregando movimentos...</p>}
       {count === 0 && !waiting && !query.error && (
         <p className="list-message">
@@ -98,6 +106,52 @@ export function BankMovements({
         </nav>
       )}
     </section>
+  );
+}
+
+function isUpcoming(month: number, year: number) {
+  const today = new Date();
+  return year * 12 + month > today.getFullYear() * 12 + today.getMonth() + 1;
+}
+
+function MonthTotals({
+  account,
+  totals: { received, spent },
+  upcoming,
+  busy,
+}: {
+  account: BankAccount;
+  totals: BankMovementPage['totals'];
+  upcoming: boolean;
+  busy: boolean;
+}) {
+  const { valuesVisible } = useFinance();
+  const card = account.type === 'CREDIT';
+  const invoice = Number(spent) - Number(received);
+  const rows: [string, number][] = card
+    ? [
+        [upcoming ? 'Fatura até agora' : 'Total da fatura', invoice],
+        ...(Number(received) > 0
+          ? ([
+              ['Compras', Number(spent)],
+              ['Estornos', -Number(received)],
+            ] as [string, number][])
+          : []),
+      ]
+    : [
+        ['Entrou', Number(received)],
+        ['Saiu', Number(spent)],
+      ];
+
+  return (
+    <dl className="bank-totals transaction-results" aria-busy={busy}>
+      {rows.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{valuesVisible ? money(value) : 'R$ ••••••'}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

@@ -1236,6 +1236,22 @@ td b {
 .bank-account[aria-pressed='true'] {
   border-color: var(--income);
 }
+.bank-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+  margin: 0 2px 18px;
+}
+.bank-totals dt {
+  color: var(--sub);
+  font-size: 12px;
+}
+.bank-totals dd {
+  margin: 4px 0 0;
+  color: white;
+  font-size: 22px;
+  font-weight: 600;
+}
 .bank-movements {
   margin: 0;
   padding: 0;

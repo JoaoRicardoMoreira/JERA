@@ -138,6 +138,8 @@ export interface BankCommitments {
 export interface BankMovementPage {
   items: BankMovement[];
   meta: TransactionPage['meta'];
+  /** Do mês inteiro. No cartão, `received` são os estornos, sem os pagamentos de fatura. */
+  totals: { received: string; spent: string };
 }
 export interface Summary {
   totalIncome: string;
