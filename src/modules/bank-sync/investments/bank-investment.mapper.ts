@@ -67,7 +67,7 @@ function readInvestment(item: PluggyInvestment): InvestmentData {
   const asset = item.type === 'FIXED_INCOME' ? '' : (item.code ?? item.isin ?? '');
 
   return {
-    key: toKey(item.type, item.subtype ?? '', item.rateType ?? '', rate ?? '', asset, name),
+    key: toKey(item.type, item.subtype ?? '', item.rateType ?? '', rate ?? '', asset || name),
     kind: fit(item.type, 30),
     name,
     balance: withdrawn ? '0.00' : sum([item.balance]),

@@ -4,6 +4,7 @@ import { BankSyncRepository } from '../bank-sync.repository';
 import { BankSyncService } from '../bank-sync.service';
 import { BankSyncSettings } from '../bank-sync.settings';
 import { EntriesService } from '../entries/entries.service';
+import { BankInvestmentsRepository } from '../investments/bank-investments.repository';
 import { PluggyClient, PluggyError } from '../pluggy/pluggy.client';
 
 const NOW = new Date('2026-12-22T15:00:00.000Z');
@@ -25,7 +26,12 @@ const transaction = {
 };
 
 describe('BankSyncService', () => {
-  const session = { getItem: jest.fn(), getAccounts: jest.fn(), getTransactions: jest.fn() };
+  const session = {
+    getItem: jest.fn(),
+    getAccounts: jest.fn(),
+    getTransactions: jest.fn(),
+    getInvestments: jest.fn(),
+  };
   const client = { authenticate: jest.fn() };
   const repository = {
     claim: jest.fn(),
@@ -35,10 +41,12 @@ describe('BankSyncService', () => {
     saveAccount: jest.fn(),
   };
   const entries = { importEntries: jest.fn() };
+  const investments = { save: jest.fn() };
   const service = new BankSyncService(
     client as unknown as PluggyClient,
     repository as unknown as BankSyncRepository,
     entries as unknown as EntriesService,
+    investments as unknown as BankInvestmentsRepository,
   );
   const logs: unknown[] = [];
 
@@ -59,6 +67,7 @@ describe('BankSyncService', () => {
     });
     session.getAccounts.mockResolvedValue([account]);
     session.getTransactions.mockResolvedValue([transaction]);
+    session.getInvestments.mockResolvedValue([]);
     repository.claim.mockResolvedValue(true);
     repository.saveConnection.mockResolvedValue({ id: 'connection-1' });
     repository.findAccountSync.mockResolvedValue(null);
@@ -195,7 +204,7 @@ describe('BankSyncService', () => {
       partial({
         accounts: updated,
         transactions: updated,
-        investments: failed,
+        identity: failed,
         creditCards: failed,
       });
 
@@ -309,5 +318,70 @@ describe('BankSyncService', () => {
     expect(logs.map(String).join(' ')).not.toMatch(
       /item-|acc-|tx-|Fulano|Conta Exemplo|98\.76|1234|client-/,
     );
+  });
+
+  describe('investments', () => {
+    const cdb = { id: 'cdb', type: 'FIXED_INCOME', name: 'CDB', balance: 50, amountOriginal: 40 };
+
+    it('saves savings boxes and investments together, after the accounts', async () => {
+      session.getAccounts.mockResolvedValue([
+        {
+          ...account,
+          bankData: { reservedBalances: [{ name: 'Viagem', availableAmounts: [{ amount: 10 }] }] },
+        },
+      ]);
+      session.getInvestments.mockResolvedValue([cdb]);
+
+      await service.run(settings);
+
+      expect(investments.save).toHaveBeenCalledTimes(1);
+      expect(investments.save).toHaveBeenCalledWith(
+        settings,
+        'connection-1',
+        [
+          expect.objectContaining({ kind: 'RESERVE', balance: '10.00' }),
+          expect.objectContaining({ kind: 'FIXED_INCOME', balance: '50.00' }),
+        ],
+        NOW,
+      );
+    });
+
+    it('keeps the statement and the previous balances when the bank does not answer', async () => {
+      session.getInvestments.mockRejectedValue(new PluggyError('UNAVAILABLE'));
+
+      await service.run(settings);
+
+      expect(investments.save).not.toHaveBeenCalled();
+      expect(repository.saveAccount).toHaveBeenCalled();
+      expect(entries.importEntries).toHaveBeenCalled();
+      expect(lastSaved('item-1')).toEqual({ errorCode: 'UNAVAILABLE' });
+    });
+
+    const outdated = (lastUpdatedAt: string | null) =>
+      session.getItem.mockResolvedValue({
+        status: 'UPDATED',
+        lastUpdatedAt: '2026-12-22T11:31:00.000Z',
+        statusDetail: { investments: { isUpdated: false, lastUpdatedAt } },
+      });
+
+    it('tells the date of investments that the bank could not update', async () => {
+      outdated('2026-12-20T11:31:00.000Z');
+
+      await service.run(settings);
+
+      expect(investments.save).toHaveBeenCalled();
+      expect(lastSaved('item-1')).toMatchObject({
+        errorCode: 'PARTIAL',
+        dataUpdatedAt: new Date('2026-12-20T11:31:00.000Z'),
+      });
+    });
+
+    it('does not warn about a bank that never delivered investments', async () => {
+      outdated(null);
+
+      await service.run(settings);
+
+      expect(lastSaved('item-1')).toMatchObject({ errorCode: null });
+    });
   });
 });

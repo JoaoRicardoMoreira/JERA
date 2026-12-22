@@ -12,6 +12,7 @@ import { DecisionsRepository } from './entries/decisions.repository';
 import { EntriesController } from './entries/entries.controller';
 import { EntriesRepository } from './entries/entries.repository';
 import { EntriesService } from './entries/entries.service';
+import { BankInvestmentsRepository } from './investments/bank-investments.repository';
 import { PluggyClient } from './pluggy/pluggy.client';
 
 @Module({
@@ -39,6 +40,7 @@ import { PluggyClient } from './pluggy/pluggy.client';
     ActivationRepository,
     DecisionsRepository,
     EntriesService,
+    BankInvestmentsRepository,
     BankStatementRepository,
     BankStatementService,
   ],
