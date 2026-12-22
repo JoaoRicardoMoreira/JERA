@@ -94,14 +94,40 @@ describe('planEntries', () => {
     ],
     [
       '5: reserve',
-      bank('m', '-50.00', { operationType: 'TRANSFERENCIA_SALDO_RESERVADO' }),
-      'IGNORED OWN_TRANSFER',
+      bank('m', '-50.00', {
+        operationType: 'TRANSFERENCIA_SALDO_RESERVADO',
+        isOwnTransfer: true,
+      }),
+      'IGNORED INVESTMENT',
+    ],
+    [
+      '5: withdrawal from the reserve',
+      bank('m', '50.00', { operationType: 'TRANSFERENCIA_SALDO_RESERVADO' }),
+      'IGNORED INVESTMENT',
     ],
     ['5: own transfer', bank('m', '900.00', { isOwnTransfer: true }), 'IGNORED OWN_TRANSFER'],
     [
       '5: investment',
       bank('m', '-900.00', { pluggyCategory: 'Fixed income' }),
-      'IGNORED OWN_TRANSFER',
+      'IGNORED INVESTMENT',
+    ],
+    [
+      '5: stocks that the bank files as shopping',
+      bank('m', '-300.00', {
+        operationType: 'RESGATE_APLIC_FINANCEIRA',
+        pluggyCategory: 'Shopping',
+      }),
+      'IGNORED INVESTMENT',
+    ],
+    [
+      '14: store card bill paid to a fund',
+      bank('m', '-80.00', { operationType: 'BOLETO', pluggyCategory: 'Mutual funds' }),
+      'COUNTED PURCHASE',
+    ],
+    [
+      '14: card purchase filed as an investment',
+      card('m', '-80.00', { pluggyCategory: 'Investments' }),
+      'COUNTED PURCHASE',
     ],
     ['7: refund without a purchase', card('m', '30.00'), 'HELD REFUND ?'],
     [
@@ -360,6 +386,45 @@ describe('planEntries', () => {
           ]),
         ).pay,
       ).toBeUndefined();
+    });
+  });
+
+  describe('decisions made before investments were recognised', () => {
+    const stocks = { operationType: 'RESGATE_APLIC_FINANCEIRA', pluggyCategory: 'Shopping' };
+    const spent = { ...stocks, outcome: 'COUNTED', reason: 'PURCHASE' } as const;
+
+    it('stops counting stocks as an expense', () => {
+      expect(byId(plan([bank('m', '-300.00', spent)]))).toEqual({ m: 'IGNORED INVESTMENT' });
+    });
+
+    it('gives saved money its own reason', () => {
+      const saved = bank('m', '-50.00', {
+        operationType: 'TRANSFERENCIA_SALDO_RESERVADO',
+        outcome: 'IGNORED',
+        reason: 'OWN_TRANSFER',
+      });
+
+      expect(byId(plan([saved]))).toEqual({ m: 'IGNORED INVESTMENT' });
+    });
+
+    it('counts a bill that had been taken for an investment', () => {
+      const paid = bank('m', '-80.00', {
+        operationType: 'BOLETO',
+        pluggyCategory: 'Mutual funds',
+        outcome: 'IGNORED',
+        reason: 'OWN_TRANSFER',
+      });
+
+      expect(byId(plan([paid]))).toEqual({ m: 'COUNTED PURCHASE' });
+    });
+
+    it.each<[string, Partial<EntryMovement>]>([
+      ['what the person decided', { decidedByUser: true }],
+      ['what is linked to a bill', { linked: true }],
+      ['what is before the start', { occurredAt: at('2026-12-20') }],
+      ['what was learned not to count', { outcome: 'IGNORED', reason: 'LEARNED' }],
+    ])('keeps %s', (_name, overrides) => {
+      expect(plan([bank('m', '-300.00', { ...spent, ...overrides })])).toEqual([]);
     });
   });
 });

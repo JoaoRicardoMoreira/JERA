@@ -8,7 +8,7 @@ import { loadCandidates } from './entry-candidates';
 import { lockActiveCategories, resolveCategories } from './entry-categories';
 import { countsOn, entryDate, lockEntries, undoEntry } from './entry-links';
 import { Candidate, directionOf } from './match-existing';
-import { EntryMovement, LearnedRule, planEntries, Verdict } from './plan-entries';
+import { EntryMovement, isMisfiled, LearnedRule, planEntries, Verdict } from './plan-entries';
 
 type Tx = Prisma.TransactionClient;
 
@@ -53,7 +53,7 @@ export async function applyEntries(tx: Tx, userId: string): Promise<EntriesSumma
       (movement) =>
         countsOn(movement) >= from &&
         !movement.decidedByUser &&
-        (movement.outcome === null || movement.needsReview),
+        (movement.outcome === null || movement.needsReview || isMisfiled(movement)),
     )
     .map((movement) => movement.occurredAt.getTime());
   const verdicts = dates.length

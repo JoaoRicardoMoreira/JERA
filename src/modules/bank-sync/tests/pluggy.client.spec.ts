@@ -136,4 +136,17 @@ describe('PluggyClient', () => {
 
     expect(`${error.message} ${error.stack}`).not.toMatch(/api-key|client-secret|item-123/);
   });
+
+  it('reads every page of the investments', async () => {
+    const session = await openSession();
+    fetchMock
+      .mockResolvedValueOnce(reply(200, { results: [{ id: 'a' }], page: 1, totalPages: 2 }))
+      .mockResolvedValueOnce(reply(200, { results: [{ id: 'b' }], page: 2, totalPages: 2 }));
+
+    await expect(session.getInvestments('item')).resolves.toEqual([{ id: 'a' }, { id: 'b' }]);
+    expect(urls().slice(1)).toEqual([
+      'https://api.pluggy.ai/investments?itemId=item&page=1',
+      'https://api.pluggy.ai/investments?itemId=item&page=2',
+    ]);
+  });
 });

@@ -11,6 +11,7 @@ export type Reason =
   | 'CARD_PAYMENT'
   | 'CARD_UNMATCHED'
   | 'OWN_TRANSFER'
+  | 'INVESTMENT'
   | 'REFUND'
   | 'LINKED'
   | 'LINK_DOUBT'
@@ -54,7 +55,10 @@ const PAIR_WINDOW_MS = 5 * 24 * 60 * 60 * 1000;
 export const CARD_PAYMENT_CATEGORY = 'Credit card payment';
 export const INVOICE_PAYMENT_OPERATION = 'PAGAMENTO_FATURA';
 const CARD_PAYMENT_TEXT = /pagamento (de fatura|cartao de credito)/;
-// Guardar ou resgatar o próprio dinheiro não é gasto nem renda; o aporte tem tela própria.
+const RESERVE_OPERATION = 'TRANSFERENCIA_SALDO_RESERVADO';
+const INVESTMENT_OPERATION = 'RESGATE_APLIC_FINANCEIRA';
+// Pagar um boleto ou Pix a um fundo é quitar uma conta (cartão de loja, por exemplo), não investir.
+const PAYMENT_OPERATIONS = ['BOLETO', 'PIX'];
 const INVESTMENT_CATEGORIES = [
   'Investments',
   'Automatic investment',
@@ -67,7 +71,8 @@ const INVESTMENT_CATEGORIES = [
 
 /**
  * Decide o destino dos movimentos que contam a partir de `from` e que ainda não têm um, ou que esperam resposta.
- * Só revê o que já foi decidido quando descobre que era o pagamento de um cartão conectado.
+ * Só revê o que já foi decidido quando descobre que era o pagamento de um cartão conectado, ou um
+ * investimento tratado como outra coisa.
  * Recebe também os demais, que servem de par. Devolve só o que mudou.
  */
 export function planEntries(input: {
@@ -99,7 +104,12 @@ export function planEntries(input: {
       return ignored('CARD_PAYMENT');
     }
 
-    if (isOwnMoney(movement)) {
+    // Guardar ou resgatar o próprio dinheiro não é gasto nem renda: conta como aporte.
+    if (isInvestment(movement)) {
+      return ignored('INVESTMENT');
+    }
+
+    if (movement.isOwnTransfer) {
       return ignored('OWN_TRANSFER');
     }
 
@@ -153,7 +163,7 @@ export function planEntries(input: {
   };
 
   for (const movement of movements) {
-    const open = movement.outcome === null || movement.needsReview;
+    const open = movement.outcome === null || movement.needsReview || isMisfiled(movement);
 
     // Contado antes de o lado do cartão chegar: as compras já entraram, a fatura não pode somar.
     if (
@@ -204,14 +214,25 @@ const isCardPayment = (movement: EntryMovement) =>
     (movement.operationType === 'OPERACAO_CREDITO' &&
       CARD_PAYMENT_TEXT.test(normalizeText(movement.description))));
 
-const isOwnMoney = (movement: EntryMovement) =>
-  movement.isOwnTransfer ||
-  movement.operationType === 'TRANSFERENCIA_SALDO_RESERVADO' ||
-  INVESTMENT_CATEGORIES.includes(movement.pluggyCategory ?? '');
+const isInvestment = (movement: EntryMovement) =>
+  movement.accountType === 'BANK' &&
+  (movement.operationType === RESERVE_OPERATION ||
+    (INVESTMENT_CATEGORIES.includes(movement.pluggyCategory ?? '') &&
+      !PAYMENT_OPERATIONS.includes(movement.operationType ?? '')) ||
+    // Compra de ações chega com categoria de compras; o que entra por esta operação é rendimento.
+    (movement.operationType === INVESTMENT_OPERATION && directionOf(movement.amount) === 'OUT'));
+
+/** Decidido sozinho por uma regra antiga, que confundia investimento com gasto ou transferência. */
+export const isMisfiled = (movement: EntryMovement) =>
+  !movement.decidedByUser &&
+  !movement.linked &&
+  movement.reason !== 'LEARNED' &&
+  (isInvestment(movement)
+    ? movement.reason !== 'INVESTMENT'
+    : movement.reason === 'OWN_TRANSFER' && !movement.isOwnTransfer);
 
 const isYield = (movement: EntryMovement) =>
-  movement.operationType === 'RESGATE_APLIC_FINANCEIRA' ||
-  movement.pluggyCategory === YIELD_CATEGORY;
+  movement.operationType === INVESTMENT_OPERATION || movement.pluggyCategory === YIELD_CATEGORY;
 
 const opposite = (amount: string, other: string) => Number(amount) === -Number(other);
 
