@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService, JwtSignOptions } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 
+import { createSha256Hash, isHashEqual } from '../../common/utils/crypto.util';
 import { UserEntity } from '../users/entities/user.entity';
 import { AuthResponseDto } from './dto/auth-response.dto';
 import { DEFAULT_USER_PERMISSIONS } from './entities/permission.enum';
@@ -60,7 +61,7 @@ export class AuthService {
       await this.authRepository.findRefreshTokenById(tokenId),
     );
 
-    const isTokenValid = await bcrypt.compare(tokenSecret, session.tokenHash);
+    const isTokenValid = await this.matchesTokenHash(tokenSecret, session.tokenHash);
     if (!isTokenValid) {
       await this.authRepository.revokeRefreshToken(session.id);
       throw new UnauthorizedException({
@@ -103,7 +104,7 @@ export class AuthService {
   private async createRefreshToken(userId: string): Promise<string> {
     const tokenId = randomUUID();
     const tokenSecret = randomBytes(48).toString('hex');
-    const tokenHash = await this.hashSecret(tokenSecret);
+    const tokenHash = createSha256Hash(tokenSecret);
 
     await this.authRepository.createRefreshToken({
       id: tokenId,
@@ -123,6 +124,18 @@ export class AuthService {
       tokenId: parts[0],
       tokenSecret: parts[1],
     };
+  }
+
+  /**
+   * O segredo tem 48 bytes aleatorios, entao SHA-256 basta e evita o custo do bcrypt a cada
+   * renovacao. Hashes bcrypt sao de sessoes emitidas antes dessa mudanca e expiram sozinhos.
+   */
+  private async matchesTokenHash(tokenSecret: string, tokenHash: string): Promise<boolean> {
+    if (tokenHash.startsWith('$2')) {
+      return bcrypt.compare(tokenSecret, tokenHash);
+    }
+
+    return isHashEqual(createSha256Hash(tokenSecret), tokenHash);
   }
 
   private async hashSecret(secret: string): Promise<string> {
