@@ -22,6 +22,13 @@ export interface Category {
   name: string;
   type: TransactionType;
 }
+/** Registros ativos que usam a categoria. */
+export interface CategoryUsage {
+  transactions: number;
+  recurrences: number;
+  payables: number;
+  budgets: number;
+}
 export interface Transaction {
   id: string;
   amount: string;

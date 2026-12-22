@@ -21,6 +21,7 @@ const links = [
   ['/metas', 'nordicGoals', 'Metas', 'ᛏ'],
   ['/orcamentos', 'nordicBudget', 'Orçamentos', 'ᛟ'],
   ['/recorrentes', 'nordicRepeat', 'Recorrências', 'ᛃ'],
+  ['/categorias', 'nordicSettings', 'Categorias', 'ᚷ'],
 ] as const;
 const navigationLinks = [links[1], links[0], links[2], ...links.slice(3)];
 

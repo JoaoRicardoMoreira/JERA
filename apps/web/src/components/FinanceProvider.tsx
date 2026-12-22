@@ -37,6 +37,9 @@ type Context = {
   refresh(): void;
   createTransaction(type: TransactionType, input: FormInput): Promise<void>;
   updateTransaction(id: string, input: FormInput): Promise<void>;
+  createCategory(input: { name: string; type: TransactionType }): Promise<void>;
+  renameCategory(id: string, name: string): Promise<void>;
+  deleteCategory(id: string, replacementId?: string): Promise<void>;
   createRecurrence(input: FormInput & { type: TransactionType; day: number }): Promise<void>;
   /** Ações sem formulário mostram a falha no topo da página e retornam se deram certo. */
   remove(path: string): Promise<boolean>;
@@ -156,6 +159,16 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
               description: v.description,
               occurredAt: `${v.occurredAt || today()}T12:00:00.000Z`,
             }),
+          }),
+        ),
+      createCategory: (input) =>
+        mutate(() => api('/categories', { method: 'POST', body: JSON.stringify(input) })),
+      renameCategory: (id, name) =>
+        mutate(() => api(`/categories/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) })),
+      deleteCategory: (id, replacementId) =>
+        mutate(() =>
+          api(`/categories/${id}${replacementId ? `?replacementId=${replacementId}` : ''}`, {
+            method: 'DELETE',
           }),
         ),
       createRecurrence: (v) =>

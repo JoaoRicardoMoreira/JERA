@@ -11,6 +11,7 @@ export function FormModal({
   submitLabel,
   busyLabel = 'Salvando...',
   submitClassName = 'button primary',
+  submitDisabled = false,
   onSubmit,
   onClose,
   footer,
@@ -22,6 +23,7 @@ export function FormModal({
   submitLabel: string;
   busyLabel?: string;
   submitClassName?: string;
+  submitDisabled?: boolean;
   /** Se rejeitar, a janela continua aberta e mostra o erro. */
   onSubmit(form: FormData): Promise<void>;
   onClose(): void;
@@ -71,7 +73,7 @@ export function FormModal({
             {error}
           </div>
         )}
-        <button className={submitClassName} disabled={busy}>
+        <button className={submitClassName} disabled={busy || submitDisabled}>
           {busy ? busyLabel : submitLabel}
         </button>
         {footer}

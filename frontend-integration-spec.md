@@ -534,6 +534,30 @@ interface CategoryResponse {
 }
 ```
 
+### Criar, renomear e excluir
+
+```http
+POST /categories                               { name, type } -> 201 CategoryResponse
+PATCH /categories/:id                          { name }       -> 200 CategoryResponse
+GET /categories/:id/usage                                     -> 200 CategoryUsage
+DELETE /categories/:id?replacementId=<uuid>                   -> 204
+```
+
+```ts
+interface CategoryUsage {
+  transactions: number;
+  recurrences: number;
+  payables: number;
+  budgets: number;
+}
+```
+
+- Nome: 1 a 80 caracteres. O tipo nao muda depois de criada.
+- `409 CATEGORY_ALREADY_EXISTS`: ja existe outra com o mesmo nome, ignorando maiusculas e acentos.
+- `409 CATEGORY_IN_USE`: em uso; informe `replacementId`, que recebe lancamentos, recorrencias e contas a pagar.
+- `422 CATEGORY_INVALID_REPLACEMENT`: a substituta precisa ser outra categoria ativa do mesmo tipo.
+- Excluir remove os orcamentos da categoria. Criar com o nome de uma excluida a restaura.
+
 ### Uso no frontend
 
 Substituir:
