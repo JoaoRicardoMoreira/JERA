@@ -200,3 +200,10 @@ export function median(values: number[]): number {
 export function roundedJourneyTarget(value: number): number {
   return Math.max(50, Math.ceil(value / 10) * 10);
 }
+
+const CLOSING_DAY = 6;
+
+/** O mês fecha no dia 6 do seguinte, para dar tempo de os últimos movimentos do banco chegarem. */
+export function isMonthClosed(period: { month: number; year: number }, now: Date): boolean {
+  return now >= new Date(Date.UTC(period.year, period.month, CLOSING_DAY));
+}
