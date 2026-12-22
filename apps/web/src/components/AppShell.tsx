@@ -5,9 +5,11 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { BankAutoSync } from './BankAutoSync';
 import { FinanceProvider, useFinance } from './FinanceProvider';
 import { Icon } from './Icon';
 import { MobileNav } from './MobileNav';
+import { useBankStatus } from './useBank';
 import { session } from '@/lib/api';
 import { createQueryClient } from '@/lib/query';
 
@@ -17,6 +19,7 @@ const links = [
   ['/ciclo', 'nordicCycle', 'Meu Ciclo', 'ᛃ'],
   ['/rendas', 'nordicIncome', 'Receitas', 'ᚠ'],
   ['/gastos', 'nordicExpense', 'Despesas', 'ᚾ'],
+  ['/extrato', 'nordicWealth', 'Extrato', 'ᛖ'],
   ['/investimentos', 'nordicInvestment', 'Investimentos', 'ᛒ'],
   ['/metas', 'nordicGoals', 'Metas', 'ᛏ'],
   ['/orcamentos', 'nordicBudget', 'Orçamentos', 'ᛟ'],
@@ -44,6 +47,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <BankAutoSync />
       <FinanceProvider>
         <div className="shell">
           <button
@@ -91,20 +95,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <small>Rotas da jornada</small>
             </div>
             <nav aria-label="Navegação principal">
-              {navigationLinks.map(([href, icon, label, rune]) => (
-                <Link
-                  key={href}
-                  href={href}
-                  onClick={() => setOpen(false)}
-                  className={path === href ? 'active' : ''}
-                >
-                  <span className="sidebar-nav-icon">
-                    <Icon name={icon} size={19} />
-                  </span>
-                  <span>{label}</span>
-                  <i aria-hidden="true">{rune}</i>
-                </Link>
-              ))}
+              <NavigationLinks path={path} onNavigate={() => setOpen(false)} />
             </nav>
             <div className="sidebar-foot">
               <div className="journey-mark">
@@ -126,6 +117,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </FinanceProvider>
     </QueryClientProvider>
   );
+}
+
+function NavigationLinks({ path, onNavigate }: { path: string; onNavigate(): void }) {
+  const { enabled: bankEnabled } = useBankStatus();
+
+  return navigationLinks
+    .filter(([href]) => href !== '/extrato' || bankEnabled)
+    .map(([href, icon, label, rune]) => (
+      <Link key={href} href={href} onClick={onNavigate} className={path === href ? 'active' : ''}>
+        <span className="sidebar-nav-icon">
+          <Icon name={icon} size={19} />
+        </span>
+        <span>{label}</span>
+        <i aria-hidden="true">{rune}</i>
+      </Link>
+    ));
 }
 
 function ShellMain({ children }: { children: React.ReactNode }) {

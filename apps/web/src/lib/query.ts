@@ -15,6 +15,19 @@ export const financeKeys = {
   settlement: ['finance', 'settlement'] as const,
 };
 
+/** O extrato só muda com a busca no banco, por isso fica fora de `financeKeys`. */
+export const bankKeys = {
+  status: ['bank', 'status'] as const,
+  movements: ['bank', 'movements'] as const,
+  movementPage: (params: BankMovementParams) => ['bank', 'movements', params] as const,
+};
+export interface BankMovementParams {
+  accountId: string;
+  month: number;
+  year: number;
+  page: number;
+}
+
 export function createQueryClient() {
   return new QueryClient({
     defaultOptions: {

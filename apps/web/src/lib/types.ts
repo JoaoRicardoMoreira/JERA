@@ -59,6 +59,43 @@ export interface TransactionGroup {
   total: string;
   items: Transaction[];
 }
+export type BankProblem = 'NEEDS_AUTHORIZATION' | 'ITEM_NOT_FOUND' | 'UPDATING' | 'UNAVAILABLE';
+export interface BankAccount {
+  id: string;
+  type: 'BANK' | 'CREDIT';
+  name: string;
+  /** No cartão, o valor em aberto. */
+  balance: string;
+  reservedBalance: string;
+  creditLimit: string | null;
+  availableLimit: string | null;
+  dueDate: string | null;
+  dataUpdatedAt: string | null;
+  problem: BankProblem | null;
+}
+export interface BankStatus {
+  syncing: boolean;
+  syncDue: boolean;
+  lastSyncedAt: string | null;
+  keys: 'OK' | 'EXPIRING' | 'EXPIRED' | 'REJECTED';
+  keysExpireOn: string | null;
+  accounts: BankAccount[];
+  problems: { code: BankProblem; accountNames: string[] }[];
+}
+export interface BankMovement {
+  id: string;
+  occurredAt: string;
+  description: string;
+  /** Negativo quando o dinheiro sai. */
+  amount: string;
+  status: 'PENDING' | 'POSTED';
+  installmentNumber: number | null;
+  totalInstallments: number | null;
+}
+export interface BankMovementPage {
+  items: BankMovement[];
+  meta: TransactionPage['meta'];
+}
 export interface Summary {
   totalIncome: string;
   totalExpense: string;
