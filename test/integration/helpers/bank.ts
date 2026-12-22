@@ -63,3 +63,21 @@ export const createTestPayable = (
       ...overrides,
     },
   });
+
+/** Muda só a data: os temporizadores reais são usados pela conexão com o banco. */
+export const fakeDate = (now: string) =>
+  jest.useFakeTimers({
+    now: new Date(now),
+    doNotFake: [
+      'nextTick',
+      'setImmediate',
+      'clearImmediate',
+      'setTimeout',
+      'clearTimeout',
+      'setInterval',
+      'clearInterval',
+      'queueMicrotask',
+      'performance',
+      'hrtime',
+    ],
+  });

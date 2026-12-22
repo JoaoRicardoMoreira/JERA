@@ -137,3 +137,29 @@ function dueDate(
 
   return new Date(Date.UTC(year, month - 1, Math.min(startDate.getUTCDate(), lastDay), 12));
 }
+
+const YEAR = 12;
+
+/** Primeiro vencimento a partir de uma data; as semanais e diárias vencem já no começo. */
+export function nextDueDate(
+  recurrence: { frequency: RecurrenceFrequency; startDate: Date; endDate: Date | null },
+  from: Date,
+): Date {
+  const base = recurrence.startDate > from ? recurrence.startDate : from;
+  const { frequency } = recurrence;
+
+  if (frequency === RecurrenceFrequency.WEEKLY || frequency === RecurrenceFrequency.DAILY) {
+    return base;
+  }
+
+  for (let offset = 0; offset <= YEAR; offset += 1) {
+    const month = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + offset, 1));
+    const due = dueDate(recurrence, month.getUTCFullYear(), month.getUTCMonth() + 1);
+
+    if (due && due >= base) {
+      return due;
+    }
+  }
+
+  return base;
+}

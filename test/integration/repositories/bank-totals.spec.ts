@@ -6,7 +6,7 @@ import { SettlementService } from '../../../src/modules/settlement/settlement.se
 import { BankStatementRepository } from '../../../src/modules/bank-sync/bank-statement.repository';
 import { BankStatementService } from '../../../src/modules/bank-sync/bank-statement.service';
 import { EntriesRepository } from '../../../src/modules/bank-sync/entries/entries.repository';
-import { createTestBank } from '../helpers/bank';
+import { createTestBank, fakeDate } from '../helpers/bank';
 import {
   cleanupDatabase,
   createPrismaService,
@@ -14,24 +14,6 @@ import {
   createTestUser,
   describeWithTestDatabase,
 } from '../helpers/database';
-
-/** Muda só a data: os temporizadores reais são usados pela conexão com o banco. */
-const fakeDate = (now: string) =>
-  jest.useFakeTimers({
-    now: new Date(now),
-    doNotFake: [
-      'nextTick',
-      'setImmediate',
-      'clearImmediate',
-      'setTimeout',
-      'clearTimeout',
-      'setInterval',
-      'clearInterval',
-      'queueMicrotask',
-      'performance',
-      'hrtime',
-    ],
-  });
 
 describeWithTestDatabase('Bank entries in lists and totals', () => {
   let prisma: PrismaService;

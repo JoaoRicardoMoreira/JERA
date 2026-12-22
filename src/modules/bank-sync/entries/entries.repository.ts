@@ -17,7 +17,7 @@ export interface EntriesSummary {
   review: number;
 }
 
-const TIMEOUT_MS = 60_000;
+export const ENTRIES_TIMEOUT_MS = 60_000;
 const CANDIDATE_MARGIN_MS = 6 * 24 * 60 * 60 * 1000;
 
 @Injectable()
@@ -31,7 +31,7 @@ export class EntriesRepository {
         await lockEntries(tx, userId);
         return applyEntries(tx, userId);
       },
-      { timeout: TIMEOUT_MS },
+      { timeout: ENTRIES_TIMEOUT_MS },
     );
   }
 }

@@ -660,6 +660,7 @@ Query opcional:
 - `limit`
 - `search`: trecho da descricao, ate 100 caracteres; ignora maiusculas e acentos.
 - `categoryId`: UUID da categoria, ou `none` para lancamentos sem categoria.
+- `accountId`: UUID de uma conta de `GET /bank/status`, ou `manual` para o que nao veio do banco.
 
 Response:
 
@@ -672,6 +673,9 @@ interface TransactionResponse {
   categoryName: string | null;
   description: string | null;
   occurredAt: string;
+  bankAccountId: string | null; // conta ou cartao de onde veio
+  installmentNumber: number | null;
+  totalInstallments: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -797,12 +801,19 @@ function toCreateTransactionRequest(input: TransactionViewModel): CreateExpenseR
 ### Extrato bancario
 
 Disponivel so para a conta configurada em `BANK_SYNC_USER_ID`. Para as demais, ou sem as variaveis da
-Pluggy, todas as rotas respondem 404 e a tela nao deve aparecer. O extrato nao entra nos totais.
+Pluggy, todas as rotas respondem 404 e a tela nao deve aparecer. O extrato so entra nos totais depois de
+ligar os lancamentos automaticos, e so os movimentos a partir de `entries.startDate`.
 
 ```http
 GET /bank/status
 POST /bank/sync
 GET /bank/movements?accountId=:id&month=12&year=2026&page=1&limit=50
+GET /bank/commitments
+GET /bank/activation
+POST /bank/activation
+GET /bank/pending
+GET /bank/movements/:id/bills
+PATCH /bank/movements/:id/decision
 ```
 
 `POST /bank/sync` responde 202 com `{ started }` sem esperar a busca; acompanhe por `syncing` no status.
@@ -834,6 +845,13 @@ interface BankStatus {
     problem: BankProblem | 'MISSING' | null; // MISSING: nao veio na ultima busca completa
   }[];
   problems: { code: BankProblem; accountNames: string[] }[];
+  entries: {
+    startDate: string; // AAAA-MM-DD
+    active: boolean;
+    failed: boolean; // o extrato chegou, mas os lancamentos nao foram criados
+    pendingCount: number;
+    heldTotal: string; // fora dos totais ate ter resposta
+  };
 }
 
 // Itens de /bank/movements, com o mesmo `meta` do historico. O mes segue o horario de Brasilia.
@@ -845,6 +863,52 @@ interface BankMovement {
   status: 'PENDING' | 'POSTED';
   installmentNumber: number | null;
   totalInstallments: number | null;
+  outcome: 'COUNTED' | 'HELD' | 'IGNORED' | null; // null: ainda nao avaliado
+  needsReview: boolean;
+  reason: string | null;
+  transactionId: string | null;
+  categoryId: string | null;
+  categoryName: string | null;
+  canLearn: boolean; // a resposta pode valer para os proximos
+}
+
+// GET /bank/pending: ate 100, do mais antigo ao mais novo.
+type BankPendingMovement = BankMovement & { accountName: string };
+
+// GET /bank/movements/:id/bills
+interface BankBill {
+  kind: 'PAYABLE' | 'RECURRENCE';
+  id: string;
+  description: string;
+  amount: string;
+  dueDate: string;
+}
+
+// GET /bank/activation
+interface BankActivation {
+  startDate: string;
+  bills: (BankBill & { looksLikeInvoice: boolean })[];
+}
+
+// GET /bank/commitments: os proximos 6 meses e tudo que ainda vai vencer.
+interface BankCommitments {
+  months: { month: number; year: number; total: string }[];
+  remainingTotal: string;
+}
+```
+
+`POST /bank/activation` recebe `{ recurrenceIds, payableIds }` com as faturas de cartao que deixam de
+contar e responde 204, ou 409 se ja estava ligado.
+
+`PATCH /bank/movements/:id/decision` responde 204 e recebe:
+
+```ts
+interface BankDecision {
+  action: 'COUNT' | 'IGNORE' | 'LINK';
+  categoryId?: string; // com COUNT; sem ela, usa a sugerida
+  billKind?: BankBill['kind']; // obrigatorios com LINK
+  billId?: string;
+  onlyOnce?: boolean; // nao vale para os proximos iguais
 }
 ```
 

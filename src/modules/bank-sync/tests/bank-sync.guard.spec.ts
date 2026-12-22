@@ -1,7 +1,9 @@
 import { ExecutionContext, NotFoundException } from '@nestjs/common';
 
+import { BankSyncController } from '../bank-sync.controller';
 import { BankSyncGuard } from '../bank-sync.guard';
 import { BankSyncSettings } from '../bank-sync.settings';
+import { EntriesController } from '../entries/entries.controller';
 
 const settings = { userId: 'owner' } as BankSyncSettings;
 const contextFor = (userId?: string) =>
@@ -16,6 +18,10 @@ const contextFor = (userId?: string) =>
   }) as unknown as ExecutionContext;
 
 describe('BankSyncGuard', () => {
+  it.each([BankSyncController, EntriesController])('protects every route of %p', (controller) => {
+    expect(Reflect.getMetadata('__guards__', controller)).toEqual([BankSyncGuard]);
+  });
+
   it('lets the configured user in', () => {
     expect(new BankSyncGuard(settings).canActivate(contextFor('owner'))).toBe(true);
   });

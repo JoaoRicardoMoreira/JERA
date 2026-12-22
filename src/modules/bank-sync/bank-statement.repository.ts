@@ -1,9 +1,16 @@
 import { Injectable } from '@nestjs/common';
-import { BankAccount, BankConnection, BankMovement, BankSync } from '@prisma/client';
+import { BankAccount, BankConnection, BankMovement, BankSync, Prisma } from '@prisma/client';
 
 import { PaginatedResult, PaginationOptions } from '../../common/interfaces/pagination.interface';
 import { buildPaginationMeta, normalizePagination } from '../../common/utils/pagination.util';
 import { PrismaService } from '../../database/prisma.service';
+
+const DETAILS = {
+  account: { select: { name: true } },
+  transaction: { select: { categoryId: true, category: { select: { name: true } } } },
+} satisfies Prisma.BankMovementInclude;
+
+export type MovementDetails = Prisma.BankMovementGetPayload<{ include: typeof DETAILS }>;
 
 /** Leitura do extrato. Bancos que saíram da configuração ficam guardados, mas não aparecem. */
 @Injectable()
@@ -36,6 +43,18 @@ export class BankStatementRepository {
     });
   }
 
+  findPending(userId: string, itemIds: string[]): Promise<MovementDetails[]> {
+    return this.prisma.bankMovement.findMany({
+      where: {
+        needsReview: true,
+        removedAt: null,
+        account: { connection: { userId, itemId: { in: itemIds } } },
+      },
+      include: DETAILS,
+      orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
+    });
+  }
+
   /** Parcelas a vencer, das que contam ou ainda vão ser avaliadas. */
   findFutureInstallments(
     userId: string,
@@ -59,12 +78,13 @@ export class BankStatementRepository {
     accountId: string,
     period: { gte: Date; lt: Date },
     options: PaginationOptions,
-  ): Promise<PaginatedResult<BankMovement>> {
+  ): Promise<PaginatedResult<MovementDetails>> {
     const pagination = normalizePagination(options);
     const where = { accountId, occurredAt: period, removedAt: null };
     const [items, totalItems] = await this.prisma.$transaction([
       this.prisma.bankMovement.findMany({
         where,
+        include: DETAILS,
         orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
         skip: pagination.skip,
         take: pagination.take,

@@ -56,6 +56,23 @@ export class BankProblemDto {
   accountNames: string[];
 }
 
+export class BankEntriesStatusDto {
+  @ApiProperty({ example: '2027-01-01', description: 'Movimentos a partir deste dia contam.' })
+  startDate: string;
+
+  @ApiProperty({ description: 'A pessoa ligou os lancamentos automaticos.' })
+  active: boolean;
+
+  @ApiProperty({ description: 'O extrato chegou, mas os lancamentos nao foram criados.' })
+  failed: boolean;
+
+  @ApiProperty({ example: 3 })
+  pendingCount: number;
+
+  @ApiProperty({ example: '120.00', description: 'Total que nao conta ate ter resposta.' })
+  heldTotal: string;
+}
+
 export class BankStatusDto {
   @ApiProperty({ description: 'Ha uma busca em andamento.' })
   syncing: boolean;
@@ -77,6 +94,9 @@ export class BankStatusDto {
 
   @ApiProperty({ type: [BankProblemDto] })
   problems: BankProblemDto[];
+
+  @ApiProperty({ type: BankEntriesStatusDto })
+  entries: BankEntriesStatusDto;
 }
 
 export class BankSyncStartedDto {

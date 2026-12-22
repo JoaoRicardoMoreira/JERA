@@ -21,4 +21,34 @@ export class BankMovementDto {
 
   @ApiProperty({ type: Number, nullable: true, example: 10 })
   totalInstallments: number | null;
+
+  @ApiProperty({
+    enum: ['COUNTED', 'HELD', 'IGNORED'],
+    nullable: true,
+    description: 'Conta nos totais, espera resposta ou nao conta. Nulo: ainda nao avaliado.',
+  })
+  outcome: 'COUNTED' | 'HELD' | 'IGNORED' | null;
+
+  @ApiProperty({ description: 'Espera uma resposta da pessoa.' })
+  needsReview: boolean;
+
+  @ApiProperty({ type: String, nullable: true, example: 'PURCHASE' })
+  reason: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  transactionId: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  categoryId: string | null;
+
+  @ApiProperty({ type: String, nullable: true, example: 'Mercado' })
+  categoryName: string | null;
+
+  @ApiProperty({ description: 'A resposta pode valer para os proximos do mesmo estabelecimento.' })
+  canLearn: boolean;
+}
+
+export class BankPendingMovementDto extends BankMovementDto {
+  @ApiProperty({ example: 'Conta corrente' })
+  accountName: string;
 }
