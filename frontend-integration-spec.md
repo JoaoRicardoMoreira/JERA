@@ -815,6 +815,7 @@ POST /bank/activation
 GET /bank/pending
 GET /bank/movements/:id/bills
 PATCH /bank/movements/:id/decision
+PATCH /bank/investments/:id
 ```
 
 `POST /bank/sync` responde 202 com `{ started }` sem esperar a busca; acompanhe por `syncing` no status.
@@ -916,6 +917,36 @@ interface BankDecision {
   onlyOnce?: boolean; // nao vale para os proximos iguais
 }
 ```
+
+`PATCH /bank/investments/:id` recebe `{ financialGoalId: string | null }` e responde 204. A meta passa a
+seguir o saldo do banco: em `GET /goals`, `bankSources` vem preenchido, e ela recusa aportes digitados;
+com `null`, o investimento volta a contar em Investimentos.
+
+### Investimentos do banco
+
+`GET /investments/overview` traz, alem dos aportes digitados:
+
+```ts
+interface InvestmentOverviewFromBank {
+  bankPositions: {
+    id: string;
+    kind: string; // RESERVE (cofrinho), FIXED_INCOME, EQUITY, ETF, MUTUAL_FUND, SECURITY, COE
+    name: string;
+    institution: string;
+    balance: string; // liquido de impostos
+    investedAmount: string | null; // nulo quando o banco nao informa
+    rate: string | null; // 120.00 com rateType CDI: 120% do CDI
+    rateType: string | null;
+    financialGoalId: string | null; // meta que segue este saldo
+  }[];
+  // aportes digitados: counted diz se somam no patrimonio; value e a estimativa pela Selic
+  manual: { counted: boolean; included: boolean; value: string };
+}
+```
+
+Havendo investimento do banco, `patrimonioFinal` e o saldo real do que nao esta em metas. Os aportes
+digitados so somam com `PATCH /investments/config` e `{ includeManual: true }` (responde 204). Aplicacoes e
+resgates do extrato entram em `totalInvestment` ou `totalGoalContribution`, que podem ser negativos.
 
 ## 10. Dashboard e Graficos
 
