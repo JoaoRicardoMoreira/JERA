@@ -1,8 +1,10 @@
 'use client';
 
 import Image from 'next/image';
-import { FormEvent, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { FormModal } from '@/components/FormModal';
 import { Icon } from '@/components/Icon';
+import { MoneyInput } from '@/components/MoneyInput';
 import { PageChrome } from '@/components/PageChrome';
 import { useFinance } from '@/components/FinanceProvider';
 import { money } from '@/lib/api';
@@ -18,7 +20,6 @@ export default function Page() {
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<TransactionType>('EXPENSE');
   const [filter, setFilter] = useState<Filter>('ALL');
-  const [saving, setSaving] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [notice, setNotice] = useState('');
 
@@ -40,50 +41,31 @@ export default function Page() {
   const categories = data.categories.filter((category) => category.type === type);
   const showMoney = (value: string | number) => (valuesVisible ? money(value) : hiddenValue);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSaving(true);
+  async function submit(form: FormData) {
     setNotice('');
-    const form = new FormData(event.currentTarget);
-
-    try {
-      await createRecurrence({
-        type,
-        description: String(form.get('description')),
-        amount: Number(form.get('amount')),
-        day: Number(form.get('day')),
-        categoryId: String(form.get('categoryId') || ''),
-      });
-      setOpen(false);
-      setNotice('Recorrência adicionada à sua rota financeira.');
-    } catch {
-      setNotice('');
-    } finally {
-      setSaving(false);
-    }
+    await createRecurrence({
+      type,
+      description: String(form.get('description')),
+      amount: Number(form.get('amount')),
+      day: Number(form.get('day')),
+      categoryId: String(form.get('categoryId') || ''),
+    });
+    setNotice('Recorrência adicionada à sua rota financeira.');
   }
 
   async function processPeriod() {
     setProcessing(true);
     setNotice('');
-    try {
-      await processRecurrences();
+    if (await processRecurrences()) {
       setNotice('Competência processada. Os lançamentos recorrentes estão atualizados.');
-    } catch {
-      setNotice('');
-    } finally {
-      setProcessing(false);
     }
+    setProcessing(false);
   }
 
   async function removeRecurrence(id: string) {
     if (!window.confirm('Excluir esta recorrência?')) return;
-    try {
-      await remove(`/recurrences/${id}`);
-      setNotice('Recorrência removida da sua rota.');
-    } catch {
-      setNotice('');
-    }
+    setNotice('');
+    if (await remove(`/recurrences/${id}`)) setNotice('Recorrência removida da sua rota.');
   }
 
   return (
@@ -242,83 +224,78 @@ export default function Page() {
       </section>
 
       {open && (
-        <div className="overlay" role="presentation" onMouseDown={() => setOpen(false)}>
-          <form
-            className="modal recurrence-modal"
-            onSubmit={submit}
-            onMouseDown={(event) => event.stopPropagation()}
-          >
+        <FormModal
+          eyebrow="Novo ciclo"
+          title="Criar recorrência"
+          className="recurrence-modal"
+          submitLabel="Confirmar recorrência"
+          busyLabel="Criando ciclo..."
+          submitClassName="button recurrence-primary-action"
+          onSubmit={submit}
+          onClose={() => setOpen(false)}
+        >
+          <p className="recurrence-modal-intro">
+            Este valor fará parte da projeção desde o início da competência, mesmo antes do dia
+            previsto para o lançamento.
+          </p>
+
+          <div className="transaction-type-picker">
             <button
               type="button"
-              className="close"
-              onClick={() => setOpen(false)}
-              aria-label="Fechar"
+              className={type === 'INCOME' ? 'active income-type' : ''}
+              onClick={() => setType('INCOME')}
             >
-              ×
+              <Icon name="nordicIncome" size={19} />
+              Entrada
             </button>
-            <span className="eyebrow">Novo ciclo</span>
-            <h2>Criar recorrência</h2>
-            <p className="recurrence-modal-intro">
-              Este valor fará parte da projeção desde o início da competência, mesmo antes do dia
-              previsto para o lançamento.
+            <button
+              type="button"
+              className={type === 'EXPENSE' ? 'active expense-type' : ''}
+              onClick={() => setType('EXPENSE')}
+            >
+              <Icon name="nordicExpense" size={19} />
+              Saída
+            </button>
+          </div>
+
+          <label>
+            Descrição
+            <input
+              name="description"
+              placeholder="Ex.: Salário, aluguel ou streaming"
+              data-autofocus
+              required
+            />
+          </label>
+          <div className="form-grid">
+            <label>
+              Valor
+              <MoneyInput name="amount" />
+            </label>
+            <label>
+              Dia do mês
+              <input name="day" type="number" inputMode="numeric" min="1" max="28" required />
+            </label>
+          </div>
+          <label>
+            Categoria
+            <select name="categoryId" key={type}>
+              <option value="">Sem categoria</option>
+              {categories.map((category) => (
+                <option value={category.id} key={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="recurrence-projection-note">
+            <Icon name="repeat" size={18} />
+            <p>
+              <strong>Previsão automática</strong>A recorrência será considerada na organização
+              financeira de todo o mês.
             </p>
-
-            <div className="recurrence-type-picker">
-              <button
-                type="button"
-                className={type === 'INCOME' ? 'active income-type' : ''}
-                onClick={() => setType('INCOME')}
-              >
-                <Icon name="nordicIncome" size={19} />
-                Entrada
-              </button>
-              <button
-                type="button"
-                className={type === 'EXPENSE' ? 'active expense-type' : ''}
-                onClick={() => setType('EXPENSE')}
-              >
-                <Icon name="nordicExpense" size={19} />
-                Saída
-              </button>
-            </div>
-
-            <label>
-              Descrição
-              <input name="description" placeholder="Ex.: Salário, aluguel ou streaming" required />
-            </label>
-            <div className="form-grid">
-              <label>
-                Valor
-                <input name="amount" type="number" min=".01" step=".01" required />
-              </label>
-              <label>
-                Dia do mês
-                <input name="day" type="number" min="1" max="28" required />
-              </label>
-            </div>
-            <label>
-              Categoria
-              <select name="categoryId" key={type}>
-                <option value="">Sem categoria</option>
-                {categories.map((category) => (
-                  <option value={category.id} key={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="recurrence-projection-note">
-              <Icon name="repeat" size={18} />
-              <p>
-                <strong>Previsão automática</strong>A recorrência será considerada na organização
-                financeira de todo o mês.
-              </p>
-            </div>
-            <button className="button recurrence-primary-action" disabled={saving}>
-              {saving ? 'Criando ciclo...' : 'Confirmar recorrência'}
-            </button>
-          </form>
-        </div>
+          </div>
+        </FormModal>
       )}
     </>
   );

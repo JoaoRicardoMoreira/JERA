@@ -1,12 +1,14 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
 import Image from 'next/image';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/Icon';
 import { PageChrome } from '@/components/PageChrome';
 import { UserAvatar } from '@/components/UserAvatar';
-import { api, date, session } from '@/lib/api';
+import { profileKey, rememberProfile, useProfile } from '@/components/useProfile';
+import { api, date, errorMessage, session } from '@/lib/api';
 import type { Gender, UserProfile } from '@/lib/types';
 
 const genders: Array<{ value: Gender; label: string }> = [
@@ -19,26 +21,18 @@ const genders: Array<{ value: Gender; label: string }> = [
 
 export default function ProfilePage() {
   const router = useRouter();
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { data: profile, isPending: loading, error: loadError } = useProfile();
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    api<UserProfile>('/users/me')
-      .then(setProfile)
-      .catch((reason) =>
-        setError(reason instanceof Error ? reason.message : 'Não foi possível carregar o perfil.'),
-      )
-      .finally(() => setLoading(false));
-  }, []);
+  const [saveError, setSaveError] = useState('');
+  const error = saveError || (loadError ? errorMessage(loadError) : '');
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
     setMessage('');
-    setError('');
+    setSaveError('');
     const form = new FormData(event.currentTarget);
     const nullable = (name: string) => String(form.get(name) || '').trim() || null;
 
@@ -56,20 +50,11 @@ export default function ProfilePage() {
           bio: nullable('bio'),
         }),
       });
-      setProfile(updated);
-      const current = session.get();
-      if (current) {
-        session.set({
-          ...current,
-          user: { name: updated.name, email: updated.email, gender: updated.gender },
-        });
-      }
-      window.dispatchEvent(
-        new CustomEvent<Gender | null>('profile-gender-updated', { detail: updated.gender }),
-      );
+      queryClient.setQueryData(profileKey, updated);
+      rememberProfile(updated);
       setMessage('Seu perfil foi atualizado.');
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Não foi possível atualizar o perfil.');
+      setSaveError(errorMessage(reason, 'Não foi possível atualizar o perfil.'));
     } finally {
       setSaving(false);
     }

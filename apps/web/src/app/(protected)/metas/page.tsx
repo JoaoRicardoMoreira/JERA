@@ -1,11 +1,13 @@
 'use client';
 
 import Image from 'next/image';
-import { FormEvent, useState } from 'react';
+import { useState } from 'react';
+import { FormModal } from '@/components/FormModal';
 import { Icon } from '@/components/Icon';
+import { MoneyInput } from '@/components/MoneyInput';
 import { PageChrome } from '@/components/PageChrome';
 import { useFinance } from '@/components/FinanceProvider';
-import { api, date, money } from '@/lib/api';
+import { api, date, errorMessage, money, today } from '@/lib/api';
 import { FINANCIAL_GOAL_CATEGORIES, getFinancialGoalCategory } from '@/lib/financial-goals';
 import type { FinancialGoal, FinancialGoalCategory, FinancialGoalContribution } from '@/lib/types';
 
@@ -23,12 +25,10 @@ export default function GoalsPage() {
   const [contributing, setContributing] = useState<FinancialGoal | null>(null);
   const [contributions, setContributions] = useState<FinancialGoalContribution[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
-  const [contributionError, setContributionError] = useState('');
+  const [historyError, setHistoryError] = useState('');
   const visibleMoney = (value: string) => (valuesVisible ? money(value) : 'R$ ••••••');
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
+  async function submit(form: FormData) {
     const input = {
       name: String(form.get('name')),
       targetAmount: Number(form.get('targetAmount')),
@@ -37,44 +37,28 @@ export default function GoalsPage() {
     };
     if (editing) await updateFinancialGoal(editing.id, input);
     else await createFinancialGoal(input);
-    setOpen(false);
-    setEditing(null);
   }
 
   async function openContribution(goal: FinancialGoal) {
     setContributing(goal);
+    setContributions([]);
     setHistoryLoading(true);
-    setContributionError('');
+    setHistoryError('');
     try {
       setContributions(await api<FinancialGoalContribution[]>(`/goals/${goal.id}/contributions`));
     } catch (reason) {
-      setContributions([]);
-      setContributionError(
-        reason instanceof Error ? reason.message : 'Não foi possível consultar os aportes.',
-      );
+      setHistoryError(errorMessage(reason, 'Não foi possível consultar os aportes.'));
     } finally {
       setHistoryLoading(false);
     }
   }
 
-  async function submitContribution(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!contributing) return;
-    const form = new FormData(event.currentTarget);
-    setContributionError('');
-    try {
-      await contributeToFinancialGoal(
-        contributing.id,
-        Number(form.get('amount')),
-        String(form.get('contributedAt')),
-      );
-      setContributing(null);
-      setContributions([]);
-    } catch (reason) {
-      setContributionError(
-        reason instanceof Error ? reason.message : 'Não foi possível registrar o aporte.',
-      );
-    }
+  async function submitContribution(goal: FinancialGoal, form: FormData) {
+    await contributeToFinancialGoal(
+      goal.id,
+      Number(form.get('amount')),
+      String(form.get('contributedAt')),
+    );
   }
 
   return (
@@ -195,120 +179,55 @@ export default function GoalsPage() {
         </div>
       </section>
       {open && (
-        <div
-          className="overlay"
-          onMouseDown={(event) => event.target === event.currentTarget && setOpen(false)}
+        <FormModal
+          eyebrow="Próximo destino"
+          title={editing ? 'Editar meta' : 'Nova meta financeira'}
+          submitLabel="Salvar meta"
+          onSubmit={submit}
+          onClose={() => {
+            setOpen(false);
+            setEditing(null);
+          }}
         >
-          <form className="modal" onSubmit={submit}>
-            <button
-              type="button"
-              className="close"
-              aria-label="Fechar"
-              onClick={() => setOpen(false)}
-            >
-              ×
-            </button>
-            <small>Próximo destino</small>
-            <h2>{editing ? 'Editar meta' : 'Nova meta financeira'}</h2>
-            <label>
-              Categoria
-              <select name="category" defaultValue={editing?.category ?? 'OTHER'} required>
-                {FINANCIAL_GOAL_CATEGORIES.map((category) => (
-                  <option value={category.value} key={category.value}>
-                    {category.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Nome
-              <input
-                name="name"
-                defaultValue={editing?.name}
-                placeholder="Ex.: Apartamento"
-                required
-              />
-            </label>
-            <label>
-              Valor alvo
-              <input
-                name="targetAmount"
-                type="number"
-                min=".01"
-                step=".01"
-                defaultValue={editing?.targetAmount}
-                required
-              />
-            </label>
-            <label>
-              Data desejada
-              <input
-                name="targetDate"
-                type="date"
-                defaultValue={editing?.targetDate?.slice(0, 10)}
-              />
-            </label>
-            <button className="button primary">Salvar meta</button>
-          </form>
-        </div>
+          <label>
+            Categoria
+            <select name="category" defaultValue={editing?.category ?? 'OTHER'} required>
+              {FINANCIAL_GOAL_CATEGORIES.map((category) => (
+                <option value={category.value} key={category.value}>
+                  {category.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Nome
+            <input
+              name="name"
+              defaultValue={editing?.name}
+              placeholder="Ex.: Apartamento"
+              data-autofocus
+              required
+            />
+          </label>
+          <label>
+            Valor alvo
+            <MoneyInput name="targetAmount" defaultValue={editing?.targetAmount} />
+          </label>
+          <label>
+            Data desejada
+            <input name="targetDate" type="date" defaultValue={editing?.targetDate?.slice(0, 10)} />
+          </label>
+        </FormModal>
       )}
       {contributing && (
-        <div
-          className="overlay"
-          onMouseDown={(event) => event.target === event.currentTarget && setContributing(null)}
-        >
-          <form className="modal goal-contribution-modal" onSubmit={submitContribution}>
-            <button
-              type="button"
-              className="close"
-              aria-label="Fechar"
-              onClick={() => setContributing(null)}
-            >
-              ×
-            </button>
-            <small>Aporte de jornada</small>
-            <h2>{contributing.name}</h2>
-            <div className="contribution-summary">
-              <span>
-                <small>Acumulado</small>
-                <strong>{visibleMoney(contributing.currentAmount)}</strong>
-              </span>
-              <span>
-                <small>Falta conquistar</small>
-                <strong>{visibleMoney(contributing.remainingAmount)}</strong>
-              </span>
-            </div>
-            <div className="form-grid">
-              <label>
-                Valor do aporte
-                <input
-                  name="amount"
-                  type="number"
-                  min=".01"
-                  max={contributing.remainingAmount}
-                  step=".01"
-                  placeholder="R$ 0,00"
-                  autoFocus
-                  required
-                />
-              </label>
-              <label>
-                Data do aporte
-                <input
-                  name="contributedAt"
-                  type="date"
-                  max={new Date().toISOString().slice(0, 10)}
-                  defaultValue={new Date().toISOString().slice(0, 10)}
-                  required
-                />
-              </label>
-            </div>
-            <div className="contribution-balance-note">
-              <Icon name="nordicGoals" size={17} />
-              Este valor será reservado e debitado do saldo disponível no mês da data informada.
-            </div>
-            {contributionError && <div className="error">{contributionError}</div>}
-            <button className="button primary">Confirmar aporte</button>
+        <FormModal
+          eyebrow="Aporte de jornada"
+          title={contributing.name}
+          className="goal-contribution-modal"
+          submitLabel="Confirmar aporte"
+          onSubmit={(form) => submitContribution(contributing, form)}
+          onClose={() => setContributing(null)}
+          footer={
             <section className="contribution-history">
               <header>
                 <span className="eyebrow">Histórico</span>
@@ -316,6 +235,8 @@ export default function GoalsPage() {
               </header>
               {historyLoading ? (
                 <p>Consultando registros...</p>
+              ) : historyError ? (
+                <p role="alert">{historyError}</p>
               ) : contributions.length ? (
                 contributions.map((contribution) => (
                   <div key={contribution.id}>
@@ -330,8 +251,39 @@ export default function GoalsPage() {
                 <p>Esta meta ainda não recebeu aportes registrados.</p>
               )}
             </section>
-          </form>
-        </div>
+          }
+        >
+          <div className="contribution-summary">
+            <span>
+              <small>Acumulado</small>
+              <strong>{visibleMoney(contributing.currentAmount)}</strong>
+            </span>
+            <span>
+              <small>Falta conquistar</small>
+              <strong>{visibleMoney(contributing.remainingAmount)}</strong>
+            </span>
+          </div>
+          <div className="form-grid">
+            <label>
+              Valor do aporte
+              <MoneyInput name="amount" max={contributing.remainingAmount} autoFocus />
+            </label>
+            <label>
+              Data do aporte
+              <input
+                name="contributedAt"
+                type="date"
+                max={today()}
+                defaultValue={today()}
+                required
+              />
+            </label>
+          </div>
+          <div className="contribution-balance-note">
+            <Icon name="nordicGoals" size={17} />
+            Este valor será reservado e debitado do saldo disponível no mês da data informada.
+          </div>
+        </FormModal>
       )}
     </>
   );

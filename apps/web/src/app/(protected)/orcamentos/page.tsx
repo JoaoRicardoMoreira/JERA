@@ -1,8 +1,10 @@
 'use client';
 
 import Image from 'next/image';
-import { FormEvent, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { FormModal } from '@/components/FormModal';
 import { Icon } from '@/components/Icon';
+import { MoneyInput } from '@/components/MoneyInput';
 import { PageChrome } from '@/components/PageChrome';
 import { useFinance } from '@/components/FinanceProvider';
 import { money } from '@/lib/api';
@@ -17,7 +19,6 @@ export default function BudgetsPage() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Budget | null>(null);
   const [filter, setFilter] = useState<BudgetFilter>('ALL');
-  const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
 
   const expenseCategories = data.categories.filter((category) => category.type === 'EXPENSE');
@@ -49,21 +50,9 @@ export default function BudgetsPage() {
     setOpen(true);
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSaving(true);
-    const form = new FormData(event.currentTarget);
-
-    try {
-      await upsertGoal(String(form.get('categoryId')), Number(form.get('amount')));
-      setOpen(false);
-      setEditing(null);
-      setNotice('Orçamento atualizado para a competência selecionada.');
-    } catch {
-      setNotice('');
-    } finally {
-      setSaving(false);
-    }
+  async function submit(form: FormData) {
+    await upsertGoal(String(form.get('categoryId')), Number(form.get('amount')));
+    setNotice('Orçamento atualizado para a competência selecionada.');
   }
 
   return (
@@ -231,66 +220,51 @@ export default function BudgetsPage() {
       </section>
 
       {open && (
-        <div className="overlay" role="presentation" onMouseDown={() => setOpen(false)}>
-          <form
-            className="modal budget-modal"
-            onSubmit={submit}
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <button
-              type="button"
-              className="close"
-              onClick={() => setOpen(false)}
-              aria-label="Fechar"
+        <FormModal
+          eyebrow="Proteção mensal"
+          title={editing ? 'Editar orçamento' : 'Novo orçamento'}
+          className="budget-modal"
+          submitLabel="Salvar orçamento"
+          busyLabel="Protegendo recursos..."
+          submitClassName="button budget-primary-action"
+          onSubmit={submit}
+          onClose={() => {
+            setOpen(false);
+            setEditing(null);
+          }}
+        >
+          <p className="budget-modal-intro">
+            Defina quanto pode ser utilizado nesta categoria durante a competência selecionada.
+          </p>
+          <label>
+            Categoria
+            <select
+              name="categoryId"
+              defaultValue={editing?.categoryId || ''}
+              disabled={Boolean(editing)}
+              required
             >
-              ×
-            </button>
-            <span className="eyebrow">Proteção mensal</span>
-            <h2>{editing ? 'Editar orçamento' : 'Novo orçamento'}</h2>
-            <p className="budget-modal-intro">
-              Defina quanto pode ser utilizado nesta categoria durante a competência selecionada.
+              <option value="">Selecione uma categoria</option>
+              {expenseCategories.map((category) => (
+                <option value={category.id} key={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </select>
+            {editing && <input type="hidden" name="categoryId" value={editing.categoryId} />}
+          </label>
+          <label>
+            Limite mensal
+            <MoneyInput name="amount" defaultValue={editing?.amount} autoFocus />
+          </label>
+          <div className="budget-protection-note">
+            <span>ᛟ</span>
+            <p>
+              <strong>Runa Othala</strong>
+              Representa patrimônio, território e a proteção dos recursos conquistados.
             </p>
-            <label>
-              Categoria
-              <select
-                name="categoryId"
-                defaultValue={editing?.categoryId || ''}
-                disabled={Boolean(editing)}
-                required
-              >
-                <option value="">Selecione uma categoria</option>
-                {expenseCategories.map((category) => (
-                  <option value={category.id} key={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </select>
-              {editing && <input type="hidden" name="categoryId" value={editing.categoryId} />}
-            </label>
-            <label>
-              Limite mensal
-              <input
-                name="amount"
-                type="number"
-                min=".01"
-                step=".01"
-                defaultValue={editing?.amount}
-                required
-                autoFocus
-              />
-            </label>
-            <div className="budget-protection-note">
-              <span>ᛟ</span>
-              <p>
-                <strong>Runa Othala</strong>
-                Representa patrimônio, território e a proteção dos recursos conquistados.
-              </p>
-            </div>
-            <button className="button budget-primary-action" disabled={saving}>
-              {saving ? 'Protegendo recursos...' : 'Salvar orçamento'}
-            </button>
-          </form>
-        </div>
+          </div>
+        </FormModal>
       )}
     </>
   );

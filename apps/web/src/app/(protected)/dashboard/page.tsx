@@ -537,11 +537,7 @@ export default function Dashboard() {
           </article>
         </section>
       </section>
-      <TransactionModal
-        type={modal || 'INCOME'}
-        open={Boolean(modal)}
-        onClose={() => setModal(null)}
-      />
+      {modal && <TransactionModal type={modal} onClose={() => setModal(null)} />}
     </>
   );
 }

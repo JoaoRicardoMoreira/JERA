@@ -22,39 +22,81 @@ export const session = {
   },
 };
 
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+export function errorMessage(reason: unknown, fallback = 'Não foi possível concluir a operação.') {
+  return reason instanceof Error && reason.message ? reason.message : fallback;
+}
+
 async function parse<T>(response: Response): Promise<T> {
   if (response.status === 204) return undefined as T;
   const body = await response.json().catch(() => null);
   if (!response.ok)
-    throw new Error(
+    throw new ApiError(
       Array.isArray(body?.message)
         ? body.message.join(', ')
-        : body?.message || 'Nao foi possivel concluir a operacao.',
+        : body?.message || 'Não foi possível concluir a operação.',
+      response.status,
     );
   return (body?.data ?? body) as T;
 }
 
-export async function api<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
-  const current = session.get();
+async function send(path: string, init: RequestInit, accessToken?: string): Promise<Response> {
   const headers = new Headers(init.headers);
   if (!(init.body instanceof FormData)) headers.set('Content-Type', 'application/json');
-  if (current?.accessToken) headers.set('Authorization', `Bearer ${current.accessToken}`);
-  const response = await fetch(`${API_URL}${path}`, { ...init, headers, cache: 'no-store' });
-  if (response.status === 401 && retry && current?.refreshToken && !path.startsWith('/auth/')) {
-    try {
-      const renewed = await api<Session>(
-        '/auth/refresh',
-        { method: 'POST', body: JSON.stringify({ refreshToken: current.refreshToken }) },
-        false,
-      );
-      session.set(renewed);
-      return api<T>(path, init, false);
-    } catch {
-      session.clear();
-      window.location.href = '/login';
-    }
+  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+  try {
+    return await fetch(`${API_URL}${path}`, { ...init, headers, cache: 'no-store' });
+  } catch (reason) {
+    if (init.signal?.aborted) throw reason;
+    throw new ApiError('Sem conexão com o servidor. Tente novamente.', 0);
   }
-  return parse<T>(response);
+}
+
+let renewal: Promise<void> | null = null;
+
+// As chamadas da tela expiram juntas: todas aguardam a mesma renovação.
+function renewSession(refreshToken: string): Promise<void> {
+  renewal ??= (async () => {
+    try {
+      const response = await send('/auth/refresh', {
+        method: 'POST',
+        body: JSON.stringify({ refreshToken }),
+      });
+      session.set(await parse<Session>(response));
+    } catch (reason) {
+      // Outra aba pode ter renovado a sessão com este mesmo token.
+      const stored = session.get();
+      if (stored && stored.refreshToken !== refreshToken) return;
+      // Só encerra a sessão se o token foi recusado; falha de rede ou limite não desloga.
+      if (reason instanceof ApiError && [400, 401, 422].includes(reason.status)) {
+        session.clear();
+        window.location.href = '/login';
+      }
+      throw reason;
+    }
+  })().finally(() => {
+    renewal = null;
+  });
+  return renewal;
+}
+
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const current = session.get();
+  const response = await send(path, init, current?.accessToken);
+  if (response.status !== 401 || !current?.refreshToken || path.startsWith('/auth/'))
+    return parse<T>(response);
+
+  if (session.get()?.accessToken === current.accessToken) await renewSession(current.refreshToken);
+  return parse<T>(await send(path, init, session.get()?.accessToken));
 }
 
 export function money(value: string | number) {
@@ -66,3 +108,13 @@ export function date(value: string) {
   return new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC' }).format(new Date(value));
 }
 export const decimal = (value: number) => value.toFixed(2);
+
+/** Data de hoje no fuso do usuário, no formato aceito por inputs de data. */
+export function today() {
+  const now = new Date();
+  return [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0'),
+  ].join('-');
+}

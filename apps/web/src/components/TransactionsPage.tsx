@@ -210,15 +210,16 @@ export function TransactionsPage({ type }: { type: TransactionType }) {
           </table>
         </div>
       </section>
-      <TransactionModal
-        type={type}
-        open={open}
-        transaction={editing}
-        onClose={() => {
-          setOpen(false);
-          setEditing(null);
-        }}
-      />
+      {open && (
+        <TransactionModal
+          type={type}
+          transaction={editing}
+          onClose={() => {
+            setOpen(false);
+            setEditing(null);
+          }}
+        />
+      )}
     </>
   );
 }
