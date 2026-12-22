@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 
-import { PluggyAccount, PluggyTransaction } from './pluggy.types';
+import { PluggyAccount, PluggyParty, PluggyTransaction } from './pluggy.types';
 
 export interface AccountData {
   pluggyId: string;
@@ -23,12 +23,15 @@ export interface MovementData {
   operationType: string | null;
   pluggyCategory: string | null;
   isOwnTransfer: boolean;
+  /** Pix ou transferência com outra pessoa física, e não com uma empresa. */
+  isPersonTransfer: boolean;
   installmentNumber: number | null;
   totalInstallments: number | null;
   purchasedAt: Date | null;
 }
 
 const OWN_TRANSFER_CATEGORY = 'Same person transfer';
+const TRANSFER_OPERATIONS = ['PIX', 'TED', 'DOC'];
 
 export function toAccountData(account: PluggyAccount): AccountData {
   const reserved = (account.bankData?.reservedBalances ?? [])
@@ -56,6 +59,7 @@ export function toMovementData(
   const value = new Prisma.Decimal(transaction.amountInAccountCurrency ?? transaction.amount).abs();
   const card = transaction.creditCardMetadata;
   const inInstallments = (card?.totalInstallments ?? 0) > 1;
+  const ownTransfer = isOwnTransfer(transaction, account);
 
   return {
     pluggyId: transaction.id,
@@ -65,7 +69,8 @@ export function toMovementData(
     status: transaction.status === 'PENDING' ? 'PENDING' : 'POSTED',
     operationType: fit(transaction.operationType, 60),
     pluggyCategory: fit(transaction.category, 80),
-    isOwnTransfer: isOwnTransfer(transaction, account),
+    isOwnTransfer: ownTransfer,
+    isPersonTransfer: !ownTransfer && isPersonTransfer(transaction),
     installmentNumber: inInstallments ? (card?.installmentNumber ?? null) : null,
     totalInstallments: inInstallments ? (card?.totalInstallments ?? null) : null,
     purchasedAt: inInstallments ? optionalDate(card?.purchaseDate) : null,
@@ -77,11 +82,20 @@ function isOwnTransfer(transaction: PluggyTransaction, account: PluggyAccount): 
     return true;
   }
 
-  const { payer, receiver } = transaction.paymentData ?? {};
-  const other = transaction.type === 'CREDIT' ? payer : receiver;
   const owner = digits(account.taxNumber);
 
-  return owner !== '' && digits(other?.documentNumber?.value) === owner;
+  return owner !== '' && digits(otherParty(transaction)?.documentNumber?.value) === owner;
+}
+
+/** Sem documento, uma transferência é tratada como de pessoa: na dúvida, melhor perguntar. */
+function isPersonTransfer(transaction: PluggyTransaction): boolean {
+  const type = otherParty(transaction)?.documentNumber?.type;
+
+  return type ? type === 'CPF' : TRANSFER_OPERATIONS.includes(transaction.operationType ?? '');
+}
+
+function otherParty({ type, paymentData }: PluggyTransaction): PluggyParty | null | undefined {
+  return type === 'CREDIT' ? paymentData?.payer : paymentData?.receiver;
 }
 
 const digits = (value?: string | null) => (value ?? '').replace(/\D/g, '');

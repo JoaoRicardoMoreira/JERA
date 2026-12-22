@@ -1080,11 +1080,17 @@ td b {
   gap: 12px;
 }
 .transaction-filters {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 240px) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px 16px;
   margin-bottom: 18px;
+}
+.transaction-filters input[type='search'] {
+  flex: 1 1 260px;
+}
+.transaction-filters select {
+  flex: 0 1 220px;
 }
 .check-label {
   display: flex;
@@ -1260,6 +1266,102 @@ td b {
   gap: 6px;
   grid-column: 2;
 }
+.bank-movements button.pill {
+  min-height: 32px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.bank-movements button.pill:hover {
+  border-color: var(--income);
+}
+.bank-movements .pill.attention {
+  border-color: rgba(251, 191, 36, 0.4);
+  color: #fcd34d;
+}
+.bank-question {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  grid-column: 2 / -1;
+}
+.bank-question p {
+  flex: 1 1 100%;
+}
+.bank-activation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.bank-activation h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+.bank-options {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.bank-options legend {
+  margin-bottom: 6px;
+  color: var(--sub);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.bank-options small {
+  display: block;
+  color: var(--sub);
+}
+.sidebar-nav-count {
+  min-width: 22px;
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: rgba(251, 191, 36, 0.16);
+  color: #fcd34d;
+  font-size: 11px;
+  text-align: center;
+}
+.installment {
+  margin-left: 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.cycle-commitments {
+  margin-top: 16px;
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.018);
+}
+.cycle-commitments header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.cycle-commitments h2 {
+  margin: 4px 0 0;
+}
+.cycle-commitments header > span,
+.cycle-commitments dt {
+  color: var(--sub);
+  font-size: 13px;
+}
+.cycle-commitments dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 14px;
+  margin: 18px 0 0;
+}
+.cycle-commitments dd {
+  margin: 4px 0 0;
+  font-variant-numeric: tabular-nums;
+}
 .bank-amount {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -1275,9 +1377,13 @@ td b {
     grid-column: 1;
   }
   .bank-movements small {
+    flex-wrap: wrap;
     grid-row: 2;
     grid-column: 2;
     justify-content: flex-end;
+  }
+  .bank-question {
+    grid-column: 1 / -1;
   }
 }
 .categories-page {
@@ -2954,7 +3060,8 @@ td b {
     grid-template-columns: 1fr;
   }
   .transaction-filters {
-    grid-template-columns: 1fr;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
   }
   .transaction-groups summary {
     grid-template-columns: minmax(0, 1fr) auto;

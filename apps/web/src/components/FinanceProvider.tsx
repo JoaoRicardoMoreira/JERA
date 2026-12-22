@@ -2,7 +2,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { api, decimal, errorMessage, today } from '@/lib/api';
-import { financeKeys } from '@/lib/query';
+import { financeKeys, invalidateMoney } from '@/lib/query';
 import type { FinanceData, FinancialGoalCategory, TransactionType } from '@/lib/types';
 
 const empty: FinanceData = {
@@ -95,7 +95,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const error = actionError || (overview.error ? errorMessage(overview.error) : '');
 
   const refresh = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: financeKeys.all });
+    invalidateMoney(queryClient);
   }, [queryClient]);
 
   // Libera a tela assim que a gravação termina; os dados são atualizados em segundo plano.

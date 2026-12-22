@@ -20,7 +20,6 @@ describe('CyclesService', () => {
                   occurredAt: new Date('2026-07-10T12:00:00.000Z'),
                   categoryId: null,
                   category: null,
-                  payable: null,
                 },
               ]
             : [],
@@ -107,6 +106,35 @@ describe('CyclesService', () => {
     expect(prisma.financialCycleReview.upsert).toHaveBeenCalled();
     expect(result.closing.available).toBe(true);
     expect(result.map.availableBalance).toBe('700.00');
+  });
+
+  describe('bill paid in another month', () => {
+    const bill = {
+      id: 'bill',
+      recurrenceId: null,
+      amount: '80',
+      description: 'Conta',
+      dueDate: new Date('2026-07-02T12:00:00.000Z'),
+      status: 'PAID',
+      categoryId: null,
+      category: null,
+    };
+    const expenseWith = async (transaction: { deletedAt: Date | null } | null) => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-09-04T12:00:00.000Z'));
+      const { service, prisma } = createService();
+      prisma.payable.findMany.mockResolvedValue([{ ...bill, transaction }]);
+
+      return (await service.getOverview('user-id', { month: 7, year: 2026 })).map.projectedExpense;
+    };
+
+    it('counts only where its entry is', async () => {
+      expect(await expenseWith({ deletedAt: null })).toBe('200.00');
+    });
+
+    it('still counts when it has no entry, or the entry was deleted', async () => {
+      expect(await expenseWith(null)).toBe('280.00');
+      expect(await expenseWith({ deletedAt: new Date() })).toBe('280.00');
+    });
   });
 
   it('does not project an income recurrence already processed for the period', async () => {

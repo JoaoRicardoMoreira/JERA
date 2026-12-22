@@ -33,8 +33,8 @@ export interface PluggyAccount {
   } | null;
 }
 
-interface PluggyParty {
-  documentNumber?: { value?: string | null } | null;
+export interface PluggyParty {
+  documentNumber?: { value?: string | null; type?: string | null } | null;
 }
 
 export interface PluggyTransaction {

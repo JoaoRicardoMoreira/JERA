@@ -18,7 +18,7 @@ const transaction = (overrides: Partial<PluggyTransaction> = {}): PluggyTransact
   status: 'POSTED',
   ...overrides,
 });
-const party = (value: string) => ({ documentNumber: { value } });
+const party = (value: string, type?: string) => ({ documentNumber: { value, type } });
 
 describe('toMovementData', () => {
   it('translates a movement', () => {
@@ -33,6 +33,7 @@ describe('toMovementData', () => {
       operationType: 'PIX',
       pluggyCategory: 'Groceries',
       isOwnTransfer: false,
+      isPersonTransfer: true,
       installmentNumber: null,
       totalInstallments: null,
       purchasedAt: null,
@@ -99,6 +100,28 @@ describe('toMovementData', () => {
     ],
   ] as const)('detects own transfer: %s', (_name, account, overrides, expected) => {
     expect(toMovementData(transaction(overrides), account).isOwnTransfer).toBe(expected);
+  });
+
+  it.each([
+    ['PIX', 'CPF', true],
+    ['OUTROS', 'CPF', true],
+    ['PIX', 'CNPJ', false],
+    ['PIX', undefined, true],
+    ['TED', undefined, true],
+    ['OUTROS', undefined, false],
+  ])('reads %s to %s as person transfer = %s', (operationType, type, expected) => {
+    const paymentData = type ? { receiver: party('99988877766', type) } : null;
+
+    expect(toMovementData(transaction({ operationType, paymentData }), bank).isPersonTransfer).toBe(
+      expected,
+    );
+  });
+
+  it('does not call an own transfer a person transfer', () => {
+    const paymentData = { receiver: party('11122233344', 'CPF') };
+    const data = toMovementData(transaction({ operationType: 'PIX', paymentData }), bank);
+
+    expect([data.isOwnTransfer, data.isPersonTransfer]).toEqual([true, false]);
   });
 
   it('fits long texts and names an empty description', () => {

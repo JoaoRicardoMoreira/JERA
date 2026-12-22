@@ -7,6 +7,7 @@ import {
 } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
+import { claimImportedEntry, lockEntries } from '../bank-sync/entries/entry-links';
 import { buildTransactionCreateData } from '../transactions/transactions.repository';
 import { RecurrenceEntity } from './entities/recurrence.entity';
 import {
@@ -146,6 +147,8 @@ export class RecurrencesRepository implements RecurrenceRepository {
     let processedCount = 0;
 
     await this.prisma.$transaction(async (transaction) => {
+      await lockEntries(transaction, data.userId);
+
       for (const recurrence of data.recurrences) {
         const locked = await transaction.recurrence.updateMany({
           where: {
@@ -207,20 +210,36 @@ export class RecurrencesRepository implements RecurrenceRepository {
             },
           });
         } else {
-          const created = await transaction.transaction.create({
-            data: buildTransactionCreateData({
-              userId: data.userId,
-              categoryId: recurrence.categoryId ?? undefined,
-              amount: recurrence.amount,
-              type: recurrence.type,
-              description: recurrence.description ?? undefined,
-              occurredAt: recurrence.occurredAt,
-            }),
-            select: {
-              id: true,
-            },
+          let transactionId = await claimImportedEntry(transaction, data.userId, {
+            type: PrismaTransactionType.INCOME,
+            amount: new Prisma.Decimal(recurrence.amount),
+            date: recurrence.occurredAt,
+            description: recurrence.description,
+            categoryId: recurrence.categoryId,
           });
-          createdTransactionIds.push(created.id);
+
+          if (!transactionId) {
+            const created = await transaction.transaction.create({
+              data: buildTransactionCreateData({
+                userId: data.userId,
+                categoryId: recurrence.categoryId ?? undefined,
+                amount: recurrence.amount,
+                type: recurrence.type,
+                description: recurrence.description ?? undefined,
+                occurredAt: recurrence.occurredAt,
+              }),
+              select: {
+                id: true,
+              },
+            });
+            transactionId = created.id;
+            createdTransactionIds.push(created.id);
+          }
+
+          await transaction.recurrenceExecution.updateMany({
+            where: { recurrenceId: recurrence.id, month: data.month, year: data.year },
+            data: { transactionId },
+          });
         }
         processedCount += 1;
       }

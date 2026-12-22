@@ -45,3 +45,5 @@ services:
         sync: false
       - key: BANK_SYNC_USER_ID
         sync: false
+      - key: BANK_SYNC_START_DATE
+        sync: false

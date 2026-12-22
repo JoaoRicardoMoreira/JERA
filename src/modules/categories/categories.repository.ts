@@ -110,6 +110,8 @@ export class CategoriesRepository implements CategoryRepository {
         await prisma.transaction.updateMany(move);
         await prisma.recurrence.updateMany(move);
         await prisma.payable.updateMany(move);
+        await prisma.bankRule.updateMany(move);
+        await prisma.bankCategoryLink.updateMany(move);
       }
 
       await prisma.goal.updateMany({

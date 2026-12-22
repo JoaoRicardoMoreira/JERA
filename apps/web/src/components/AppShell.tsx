@@ -120,16 +120,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 }
 
 function NavigationLinks({ path, onNavigate }: { path: string; onNavigate(): void }) {
-  const { enabled: bankEnabled } = useBankStatus();
+  const { status: bank } = useBankStatus();
+  const pending = bank?.entries.pendingCount ?? 0;
 
   return navigationLinks
-    .filter(([href]) => href !== '/extrato' || bankEnabled)
+    .filter(([href]) => href !== '/extrato' || bank)
     .map(([href, icon, label, rune]) => (
       <Link key={href} href={href} onClick={onNavigate} className={path === href ? 'active' : ''}>
         <span className="sidebar-nav-icon">
           <Icon name={icon} size={19} />
         </span>
         <span>{label}</span>
+        {href === '/extrato' && pending > 0 && (
+          <span className="sidebar-nav-count" aria-label={`${pending} para resolver`}>
+            {pending}
+          </span>
+        )}
         <i aria-hidden="true">{rune}</i>
       </Link>
     ));

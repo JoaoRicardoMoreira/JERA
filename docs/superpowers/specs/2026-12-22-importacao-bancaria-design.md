@@ -124,7 +124,7 @@ As regras rodam nesta ordem, e a primeira que servir decide:
 | 2 | Pagamento de fatura no lado do cartão | Não conta |
 | 3 | Saída da conta que é pagamento de cartão e casa com um pagamento recebido em cartão conectado (mesmo valor, até 5 dias) | Não conta |
 | 4 | Pagamento de cartão sem par | Revisar: pode ser cartão não conectado |
-| 5 | Reserva, ou transferência entre contas do mesmo titular | Não conta |
+| 5 | Reserva, aplicação ou resgate, ou transferência entre contas do mesmo titular | Não conta |
 | 6 | Estorno no cartão que casa com uma única compra anterior de mesmo estabelecimento e valor | Os dois não contam |
 | 7 | Outro estorno | Revisar |
 | 8 | Casa com conta a pagar, recorrência ou lançamento manual | Liga ao existente (abaixo) |
@@ -137,6 +137,12 @@ As regras rodam nesta ordem, e a primeira que servir decide:
 
 **Contar ou não enquanto espera.** Nas regras 12 e 13 o lançamento já conta; só falta confirmar. Nas regras
 4, 7 e 11 não conta até a resposta, e o app mostra o total que está de fora.
+
+**Ajustes feitos no plano da entrega 3**, depois de simular as regras com os dados reais:
+- As regras 11 e 12 valem só para pessoa física. Pix para empresa é compra (14), e Pix de empresa é outra entrada (13).
+- As regras 4 e 7 são avaliadas depois da 9. Assim, a fatura de um cartão não conectado pode ser ligada à conta
+  cadastrada, e a resposta da pessoa vale para os meses seguintes.
+- Escolher a compra de um estorno fica para a entrega 4.
 
 A regra 8 vem antes da 9 de propósito: uma categoria já ensinada não pode impedir a ligação com uma conta.
 

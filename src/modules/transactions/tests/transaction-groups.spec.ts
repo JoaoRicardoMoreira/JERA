@@ -12,6 +12,9 @@ describe('groupByMerchant', () => {
     categoryName: null,
     description,
     occurredAt: '2026-07-03T12:00:00.000Z',
+    bankAccountId: null,
+    installmentNumber: null,
+    totalInstallments: null,
     createdAt: '2026-07-03T12:00:00.000Z',
     updatedAt: '2026-07-03T12:00:00.000Z',
   });

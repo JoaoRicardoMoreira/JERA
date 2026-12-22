@@ -4,11 +4,15 @@ import { useRef, useState } from 'react';
 import { errorMessage, money } from '@/lib/api';
 import type { BankAccount, BankMovement } from '@/lib/types';
 import { useFinance } from './FinanceProvider';
-import { BANK_PAGE_SIZE, useBankMovements } from './useBank';
+import { BANK_PAGE_SIZE, bankDay, useBankMovements } from './useBank';
 
-const day = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' });
-
-export function BankMovements({ account }: { account: BankAccount }) {
+export function BankMovements({
+  account,
+  onDecide,
+}: {
+  account: BankAccount;
+  onDecide(movement: BankMovement): void;
+}) {
   const { month, year } = useFinance();
 
   // A página vale só para a conta e o mês em que foi escolhida; ao mudar algum, volta à 1.
@@ -59,7 +63,11 @@ export function BankMovements({ account }: { account: BankAccount }) {
         <div className="transaction-results" aria-busy={query.isPlaceholderData}>
           <ul className="bank-movements">
             {query.data?.items.map((movement) => (
-              <MovementRow key={movement.id} movement={movement} />
+              <MovementRow
+                key={movement.id}
+                movement={movement}
+                onDecide={() => onDecide(movement)}
+              />
             ))}
           </ul>
         </div>
@@ -86,18 +94,35 @@ export function BankMovements({ account }: { account: BankAccount }) {
   );
 }
 
-function MovementRow({ movement }: { movement: BankMovement }) {
+const ignoredReasons: Record<string, string> = {
+  CARD_PAYMENT: 'fatura',
+  OWN_TRANSFER: 'entre suas contas',
+  REFUND: 'estorno',
+  LEARNED: 'regra sua',
+};
+
+function destination(movement: BankMovement): string | null {
+  const { outcome, needsReview, categoryName, reason } = movement;
+  if (!outcome) return null;
+  if (needsReview) return 'Para resolver';
+  if (outcome === 'COUNTED') return categoryName ?? 'Sem categoria';
+  const why = reason && ignoredReasons[reason];
+  return why ? `Não conta · ${why}` : 'Não conta';
+}
+
+function MovementRow({ movement, onDecide }: { movement: BankMovement; onDecide(): void }) {
   const { valuesVisible } = useFinance();
   const amount = Number(movement.amount);
+  const label = destination(movement);
 
   return (
     <li>
-      <time dateTime={movement.occurredAt}>{day.format(new Date(movement.occurredAt))}</time>
+      <time dateTime={movement.occurredAt}>{bankDay(movement.occurredAt)}</time>
       <strong>{movement.description}</strong>
       <span className={`bank-amount ${amount > 0 ? 'income' : ''}`}>
         {amount > 0 ? '+' : '-'} {valuesVisible ? money(Math.abs(amount)) : 'R$ ••••••'}
       </span>
-      {(movement.totalInstallments || movement.status === 'PENDING') && (
+      {(label || movement.totalInstallments || movement.status === 'PENDING') && (
         <small>
           {movement.totalInstallments && (
             <span className="pill">
@@ -105,6 +130,15 @@ function MovementRow({ movement }: { movement: BankMovement }) {
             </span>
           )}
           {movement.status === 'PENDING' && <span className="pill">Pendente</span>}
+          {label && (
+            <button
+              className={`pill ${movement.needsReview ? 'attention' : ''}`}
+              aria-label={`${label}. Mudar ${movement.description}`}
+              onClick={onDecide}
+            >
+              {label}
+            </button>
+          )}
         </small>
       )}
     </li>

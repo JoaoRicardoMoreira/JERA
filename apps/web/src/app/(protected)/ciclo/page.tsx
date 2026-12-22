@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import Image from 'next/image';
 import { useMemo, useState } from 'react';
 
+import { CycleCommitments } from '@/components/CycleCommitments';
 import { Icon } from '@/components/Icon';
 import { Modal } from '@/components/Modal';
 import { PageChrome } from '@/components/PageChrome';
@@ -305,6 +306,7 @@ export default function CyclePage() {
                 </div>
               </article>
             </section>
+            <CycleCommitments />
           </>
         )}
       </main>

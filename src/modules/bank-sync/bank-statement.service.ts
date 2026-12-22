@@ -3,22 +3,26 @@ import { BankSync, Prisma } from '@prisma/client';
 
 import { PaginatedResult } from '../../common/interfaces/pagination.interface';
 import { saoPauloDay, saoPauloMonthRange } from '../../common/utils/sao-paulo-date.util';
-import { BankStatementRepository } from './bank-statement.repository';
+import { BankStatementRepository, MovementDetails } from './bank-statement.repository';
 import { ConnectionErrorCode, LOCK_LIFETIME_MS } from './bank-sync.repository';
 import { BankSyncSettings } from './bank-sync.settings';
+import { BankCommitmentsDto } from './dto/bank-commitments.dto';
 import { BankMovementQueryDto } from './dto/bank-movement-query.dto';
-import { BankMovementDto } from './dto/bank-movement.dto';
+import { BankMovementDto, BankPendingMovementDto } from './dto/bank-movement.dto';
 import {
   BankAccountDto,
   BankKeysStatus,
   BankProblemDto,
   BankStatusDto,
 } from './dto/bank-status.dto';
+import { merchantKey } from './entries/merchant-key';
 
 const HOUR_MS = 60 * 60 * 1000;
 const FRESH_FOR_MS = 12 * HOUR_MS;
 const RETRY_AFTER_MS = HOUR_MS;
 const KEYS_WARNING_DAYS = 15;
+const COMMITTED_MONTHS = 6;
+const PENDING_LIMIT = 100;
 
 type Connection = Awaited<ReturnType<BankStatementRepository['findConnections']>>[number];
 
@@ -27,9 +31,10 @@ export class BankStatementService {
   constructor(private readonly repository: BankStatementRepository) {}
 
   async getStatus(settings: BankSyncSettings): Promise<BankStatusDto> {
-    const [sync, connections] = await Promise.all([
+    const [sync, connections, pending] = await Promise.all([
       this.repository.findSync(settings.userId),
       this.repository.findConnections(settings.userId, settings.itemIds),
+      this.repository.findPending(settings.userId, settings.itemIds),
     ]);
     const now = Date.now();
     const within = (date: Date | null | undefined, period: number) =>
@@ -50,6 +55,52 @@ export class BankStatementService {
       keysExpireOn: settings.secretExpiresOn?.toISOString().slice(0, 10) ?? null,
       accounts: connections.flatMap(toAccounts).sort(missingLast),
       problems: findProblems(sync, connections),
+      entries: {
+        startDate: sync?.entriesFrom ? saoPauloDay(sync.entriesFrom) : settings.startDate,
+        active: Boolean(sync?.entriesFrom),
+        failed: sync?.errorCode === 'ENTRIES_FAILED',
+        pendingCount: pending.length,
+        heldTotal: pending
+          .filter(({ outcome }) => outcome === 'HELD')
+          .reduce((total, { amount }) => total.plus(amount.abs()), new Prisma.Decimal(0))
+          .toFixed(2),
+      },
+    };
+  }
+
+  async getPending(settings: BankSyncSettings): Promise<BankPendingMovementDto[]> {
+    const pending = await this.repository.findPending(settings.userId, settings.itemIds);
+
+    return pending
+      .slice(0, PENDING_LIMIT)
+      .map((item) => ({ ...toMovement(item), accountName: item.account.name }));
+  }
+
+  async getCommitments(settings: BankSyncSettings): Promise<BankCommitmentsDto> {
+    const now = new Date();
+    const installments = await this.repository.findFutureInstallments(
+      settings.userId,
+      settings.itemIds,
+      now,
+    );
+    const sum = (items: typeof installments) =>
+      items.reduce((total, { amount }) => total.minus(amount), new Prisma.Decimal(0)).toFixed(2);
+    const [year, month] = saoPauloDay(now).split('-').map(Number);
+
+    return {
+      months: Array.from({ length: COMMITTED_MONTHS }, (_, index) => {
+        const first = new Date(Date.UTC(year, month + index, 1));
+        const prefix = first.toISOString().slice(0, 7);
+
+        return {
+          month: first.getUTCMonth() + 1,
+          year: first.getUTCFullYear(),
+          total: sum(
+            installments.filter(({ occurredAt }) => saoPauloDay(occurredAt).startsWith(prefix)),
+          ),
+        };
+      }),
+      remainingTotal: sum(installments),
     };
   }
 
@@ -77,19 +128,32 @@ export class BankStatementService {
     );
 
     return {
-      items: items.map((item) => ({
-        id: item.id,
-        occurredAt: item.occurredAt,
-        description: item.description,
-        amount: item.amount.toFixed(2),
-        status: item.status,
-        installmentNumber: item.installmentNumber,
-        totalInstallments: item.totalInstallments,
-      })),
+      items: items.map(toMovement),
       meta,
     };
   }
 }
+
+const isLinked = (item: MovementDetails) =>
+  Boolean(item.payableId || item.executionId || (item.transactionId && !item.createdEntry));
+
+const toMovement = (item: MovementDetails): BankMovementDto => ({
+  id: item.id,
+  occurredAt: item.occurredAt,
+  description: item.description,
+  amount: item.amount.toFixed(2),
+  status: item.status,
+  installmentNumber: item.installmentNumber,
+  totalInstallments: item.totalInstallments,
+  outcome: item.outcome,
+  needsReview: item.needsReview,
+  reason: item.reason,
+  transactionId: item.transactionId,
+  categoryId: item.transaction?.categoryId ?? null,
+  categoryName: item.transaction?.category?.name ?? null,
+  linked: isLinked(item),
+  merchantKey: merchantKey(item.description) || null,
+});
 
 const optionalMoney = (value: Prisma.Decimal | null) => value?.toFixed(2) ?? null;
 

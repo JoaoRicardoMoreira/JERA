@@ -1,5 +1,11 @@
 import { TransactionType } from './transaction-type.enum';
 
+export interface TransactionBankInfo {
+  accountId: string;
+  installmentNumber: number | null;
+  totalInstallments: number | null;
+}
+
 export class TransactionEntity {
   constructor(
     public readonly id: string,
@@ -13,5 +19,6 @@ export class TransactionEntity {
     public readonly updatedAt: Date,
     public readonly deletedAt: Date | null,
     public readonly categoryName?: string | null,
+    public readonly bank?: TransactionBankInfo | null,
   ) {}
 }

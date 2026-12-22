@@ -11,11 +11,14 @@ import { useFinance } from './FinanceProvider';
 
 export const PAGE_SIZE = 50;
 export const NO_CATEGORY = 'none';
+export const NO_ACCOUNT = 'manual';
 
 export interface TransactionFilters {
   search: string;
   /** Vazio traz todas; `NO_CATEGORY`, só as sem categoria. */
   categoryId: string;
+  /** Conta ou cartão conectado; `NO_ACCOUNT`, só os lançados à mão. */
+  accountId: string;
 }
 
 function useMonthQuery<T>(

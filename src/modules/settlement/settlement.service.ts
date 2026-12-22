@@ -14,6 +14,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { DashboardServiceImpl } from '../dashboard/dashboard.service';
 import { SettlementOverviewDto } from './dto/settlement-overview.dto';
 import {
+  isMonthClosed,
   median,
   resolveAtmosphere,
   resolveDistrictLevel,
@@ -88,7 +89,7 @@ export class SettlementService {
       create: { userId, rulesVersion: SETTLEMENT_RULES_VERSION },
     });
     const history = await this.loadHistory(userId);
-    const snapshots = await this.reconcileSnapshots(userId, currentPeriod, history);
+    const snapshots = await this.reconcileSnapshots(userId, currentPeriod, history, now);
     const current =
       snapshots.find(
         (snapshot) =>
@@ -244,6 +245,7 @@ export class SettlementService {
     userId: string,
     currentPeriod: Period,
     history: FinancialHistory,
+    now: Date,
   ) {
     const existing = await this.prisma.settlementMonthlySnapshot.findMany({
       where: { userId },
@@ -259,6 +261,7 @@ export class SettlementService {
       const start = this.periodStart(period);
       const end = this.periodEnd(period);
       const isCurrent = this.periodKey(period) === this.periodKey(currentPeriod);
+      const isClosed = isMonthClosed(period, now);
       const old = existingByPeriod.get(this.periodKey(period));
       if (!isCurrent && old?.isClosed && old.rulesVersion === SETTLEMENT_RULES_VERSION) {
         computed.push(old);
@@ -400,7 +403,7 @@ export class SettlementService {
           lighthousePoints: score.lighthouse,
           atmosphere: atmosphere.atmosphere,
           atmosphereReason: atmosphere.reason,
-          isClosed: !isCurrent,
+          isClosed,
           rulesVersion: SETTLEMENT_RULES_VERSION,
         },
         update: {
@@ -420,7 +423,7 @@ export class SettlementService {
           lighthousePoints: maximum('lighthouse'),
           atmosphere: atmosphere.atmosphere,
           atmosphereReason: atmosphere.reason,
-          isClosed: !isCurrent,
+          isClosed,
           rulesVersion: SETTLEMENT_RULES_VERSION,
         },
       });

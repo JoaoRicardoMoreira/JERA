@@ -14,6 +14,7 @@ const settings: BankSyncSettings = {
   clientSecret: 'client-secret',
   itemIds: ['item-1', 'item-2'],
   secretExpiresOn: null,
+  startDate: '2027-01-01',
 };
 const account = (name: string, overrides = {}) => ({
   id: `id-${name}`,
@@ -43,6 +44,7 @@ describe('BankStatementService', () => {
     findConnections: jest.fn(),
     findAccount: jest.fn(),
     findMovements: jest.fn(),
+    findPending: jest.fn(),
   };
   const service = new BankStatementService(repository as unknown as BankStatementRepository);
 
@@ -55,12 +57,47 @@ describe('BankStatementService', () => {
       errorCode: null,
     });
     repository.findConnections.mockResolvedValue([connection('item-1'), connection('item-2')]);
+    repository.findPending.mockResolvedValue([]);
   });
 
   afterEach(() => jest.useRealTimers());
 
   const status = (overrides: Partial<BankSyncSettings> = {}) =>
     service.getStatus({ ...settings, ...overrides });
+
+  describe('entries', () => {
+    it('starts on the configured date until turned on, then keeps its own', async () => {
+      const sync = { runningSince: null, lastAttemptAt: null, errorCode: null };
+      repository.findSync.mockResolvedValue({ ...sync, entriesFrom: null });
+      expect((await status({ startDate: '2027-03-01' })).entries).toMatchObject({
+        active: false,
+        startDate: '2027-03-01',
+      });
+
+      repository.findSync.mockResolvedValue({
+        ...sync,
+        entriesFrom: new Date('2027-01-01T03:00:00.000Z'),
+      });
+      expect((await status({ startDate: '2027-03-01' })).entries).toMatchObject({
+        active: true,
+        startDate: '2027-01-01',
+      });
+    });
+
+    it('tells when entries failed without blaming the bank', async () => {
+      repository.findSync.mockResolvedValue({
+        runningSince: null,
+        lastAttemptAt: hours(2),
+        errorCode: 'ENTRIES_FAILED',
+      });
+
+      const result = await status();
+
+      expect(result.entries.failed).toBe(true);
+      expect(result.problems).toEqual([]);
+      expect(result.keys).toBe('OK');
+    });
+  });
 
   describe('sync', () => {
     const connections = (first: Date | null, second: Date | null) => [
@@ -247,6 +284,14 @@ describe('BankStatementService', () => {
             status: 'POSTED',
             installmentNumber: 3,
             totalInstallments: 10,
+            outcome: 'COUNTED',
+            needsReview: false,
+            reason: 'PURCHASE',
+            transactionId: 'entry-1',
+            createdEntry: true,
+            decidedByUser: false,
+            account: { name: 'Conta 1' },
+            transaction: { categoryId: 'category-1', category: { name: 'Mercado' } },
           },
         ],
         meta,
@@ -262,6 +307,14 @@ describe('BankStatementService', () => {
             status: 'POSTED',
             installmentNumber: 3,
             totalInstallments: 10,
+            outcome: 'COUNTED',
+            needsReview: false,
+            reason: 'PURCHASE',
+            transactionId: 'entry-1',
+            categoryId: 'category-1',
+            categoryName: 'Mercado',
+            linked: false,
+            merchantKey: 'loja exemplo',
           },
         ],
         meta,

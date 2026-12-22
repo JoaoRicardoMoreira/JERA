@@ -1,8 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { saoPauloDay, saoPauloDayStart } from '../../common/utils/sao-paulo-date.util';
-import { BankSyncRepository, ConnectionErrorCode } from './bank-sync.repository';
+import { BankSyncRepository, ConnectionErrorCode, SyncErrorCode } from './bank-sync.repository';
 import { BankSyncSettings } from './bank-sync.settings';
+import { EntriesService } from './entries/entries.service';
 import { PluggyClient, PluggyError, PluggySession } from './pluggy/pluggy.client';
 import { toAccountData, toMovementData } from './pluggy/pluggy.mapper';
 import { PluggyAccount, PluggyItem, PluggyProductStatus } from './pluggy/pluggy.types';
@@ -18,6 +19,7 @@ export class BankSyncService {
   constructor(
     private readonly client: PluggyClient,
     private readonly repository: BankSyncRepository,
+    private readonly entries: EntriesService,
   ) {}
 
   /** Responde logo; a busca continua em segundo plano. */
@@ -33,7 +35,7 @@ export class BankSyncService {
 
   /** A busca em si, com a trava já obtida. Nunca rejeita: o resultado fica no banco. */
   async run(settings: BankSyncSettings): Promise<void> {
-    let errorCode: PluggyError['code'] | null = null;
+    let errorCode: SyncErrorCode | null = null;
 
     try {
       const session = await this.client.authenticate(settings);
@@ -41,6 +43,8 @@ export class BankSyncService {
       for (const itemId of settings.itemIds) {
         await this.syncConnection(session, settings.userId, itemId);
       }
+
+      errorCode = await this.importEntries(settings.userId);
     } catch (error) {
       errorCode = this.report('Busca bancaria interrompida', error);
     }
@@ -49,6 +53,16 @@ export class BankSyncService {
       await this.repository.release(settings.userId, errorCode);
     } catch (error) {
       this.report('Falha ao liberar a busca bancaria', error);
+    }
+  }
+
+  private async importEntries(userId: string): Promise<SyncErrorCode | null> {
+    try {
+      await this.entries.importEntries(userId);
+      return null;
+    } catch (error) {
+      this.report('Falha ao criar lancamentos', error);
+      return 'ENTRIES_FAILED';
     }
   }
 

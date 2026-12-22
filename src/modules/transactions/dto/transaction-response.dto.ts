@@ -39,6 +39,18 @@ export class TransactionResponseDto {
   @Expose()
   occurredAt: string;
 
+  @ApiPropertyOptional({ nullable: true, description: 'Conta ou cartao de onde veio.' })
+  @Expose()
+  bankAccountId: string | null;
+
+  @ApiPropertyOptional({ type: Number, nullable: true, example: 3 })
+  @Expose()
+  installmentNumber: number | null;
+
+  @ApiPropertyOptional({ type: Number, nullable: true, example: 10 })
+  @Expose()
+  totalInstallments: number | null;
+
   @ApiProperty({ example: '2026-07-03T12:00:00.000Z' })
   @Expose()
   createdAt: string;

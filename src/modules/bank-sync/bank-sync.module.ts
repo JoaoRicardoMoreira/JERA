@@ -7,11 +7,16 @@ import { BankSyncController } from './bank-sync.controller';
 import { BankSyncRepository } from './bank-sync.repository';
 import { BankSyncService } from './bank-sync.service';
 import { BANK_SYNC_SETTINGS, BankSyncSettings, readBankSyncSettings } from './bank-sync.settings';
+import { ActivationRepository } from './entries/activation.repository';
+import { DecisionsRepository } from './entries/decisions.repository';
+import { EntriesController } from './entries/entries.controller';
+import { EntriesRepository } from './entries/entries.repository';
+import { EntriesService } from './entries/entries.service';
 import { PluggyClient } from './pluggy/pluggy.client';
 
 @Module({
   imports: [PrismaModule],
-  controllers: [BankSyncController],
+  controllers: [BankSyncController, EntriesController],
   providers: [
     {
       provide: BANK_SYNC_SETTINGS,
@@ -30,6 +35,10 @@ import { PluggyClient } from './pluggy/pluggy.client';
     PluggyClient,
     BankSyncRepository,
     BankSyncService,
+    EntriesRepository,
+    ActivationRepository,
+    DecisionsRepository,
+    EntriesService,
     BankStatementRepository,
     BankStatementService,
   ],

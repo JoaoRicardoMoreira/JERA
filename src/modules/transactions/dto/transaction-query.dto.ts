@@ -18,6 +18,9 @@ import { TransactionType } from '../entities/transaction-type.enum';
 /** Valor de `categoryId` que seleciona os lancamentos sem categoria. */
 export const NO_CATEGORY = 'none';
 
+/** Valor de `accountId` que seleciona os lancamentos feitos a mao. */
+export const NO_ACCOUNT = 'manual';
+
 export class TransactionQueryDto extends PaginationQueryDto {
   @ApiProperty({ example: 7, minimum: 1, maximum: 12 })
   @Transform(({ value }) => Number(value))
@@ -58,4 +61,14 @@ export class TransactionQueryDto extends PaginationQueryDto {
   )
   @IsUUID()
   categoryId?: string;
+
+  @ApiPropertyOptional({
+    description: 'UUID da conta ou cartao conectado, ou `manual` para o que nao veio do banco.',
+    example: '6d7f1e72-6b30-49d2-bbb0-5e2dbf0e5b67',
+  })
+  @ValidateIf(
+    ({ accountId }: TransactionQueryDto) => accountId !== undefined && accountId !== NO_ACCOUNT,
+  )
+  @IsUUID()
+  accountId?: string;
 }

@@ -7,6 +7,7 @@ import {
   resolveStage,
   roundedJourneyTarget,
   scoreSettlement,
+  isMonthClosed,
 } from './settlement.rules';
 
 describe('Settlement rules', () => {
@@ -90,5 +91,21 @@ describe('Settlement rules', () => {
     expect(median([3000, 5000])).toBe(4000);
     expect(roundedJourneyTarget(123)).toBe(130);
     expect(resolveDistrictLevel(70)).toEqual({ level: 1, progressPercentage: 50 });
+  });
+});
+
+describe('isMonthClosed', () => {
+  it.each([
+    ['2027-01-20T12:00:00.000Z', false],
+    ['2027-02-05T23:59:59.000Z', false],
+    ['2027-02-06T00:00:00.000Z', true],
+    ['2028-01-01T00:00:00.000Z', true],
+  ])('reads January as of %s as %s', (now, expected) => {
+    expect(isMonthClosed({ month: 1, year: 2027 }, new Date(now))).toBe(expected);
+  });
+
+  it('crosses the year', () => {
+    expect(isMonthClosed({ month: 12, year: 2026 }, new Date('2027-01-05T12:00:00Z'))).toBe(false);
+    expect(isMonthClosed({ month: 12, year: 2026 }, new Date('2027-01-06T12:00:00Z'))).toBe(true);
   });
 });

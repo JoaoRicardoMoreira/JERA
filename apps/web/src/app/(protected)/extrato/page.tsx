@@ -1,13 +1,16 @@
 'use client';
 
 import { useState } from 'react';
+import { BankActivationModal } from '@/components/BankActivationModal';
+import { BankDecisionModal, type BankDecisionTarget } from '@/components/BankDecisionModal';
 import { BankMovements } from '@/components/BankMovements';
+import { BankPending } from '@/components/BankPending';
 import { BankWarnings } from '@/components/BankWarnings';
 import { useFinance } from '@/components/FinanceProvider';
 import { PageChrome } from '@/components/PageChrome';
 import { useBankStatus, useBankSync } from '@/components/useBank';
 import { date, errorMessage, money } from '@/lib/api';
-import type { BankAccount, BankStatus } from '@/lib/types';
+import type { BankAccount, BankDecisionAction, BankMovement, BankStatus } from '@/lib/types';
 
 const moment = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo',
@@ -46,7 +49,9 @@ export default function StatementPage() {
 function Statement({ status }: { status: BankStatus }) {
   const sync = useBankSync();
   const [selectedId, setSelectedId] = useState('');
-  const { accounts } = status;
+  const [activating, setActivating] = useState(false);
+  const [deciding, setDeciding] = useState<BankDecisionTarget | null>(null);
+  const { accounts, entries } = status;
   const selected = accounts.find((account) => account.id === selectedId) ?? accounts[0];
   const syncing = status.syncing || sync.isPending;
 
@@ -71,8 +76,22 @@ function Statement({ status }: { status: BankStatus }) {
         <p className="muted">
           {selected?.dataUpdatedAt &&
             `Dados do banco de ${moment.format(new Date(selected.dataUpdatedAt))}. `}
-          O extrato ainda não conta nos seus totais.
+          {!entries.active && 'O extrato ainda não conta nos seus totais.'}
         </p>
+        {!entries.active && accounts.length > 0 && (
+          <div className="card bank-activation">
+            <div>
+              <h2>Lançamentos automáticos</h2>
+              <p className="muted">
+                A partir de {date(entries.startDate)}, suas compras e recebimentos entram sozinhos.
+              </p>
+            </div>
+            <button className="button primary" onClick={() => setActivating(true)}>
+              Ligar
+            </button>
+          </div>
+        )}
+        {entries.pendingCount > 0 && <BankPending entries={entries} onDecide={setDeciding} />}
         {selected ? (
           <>
             <div className="bank-accounts" role="group" aria-label="Contas e cartões">
@@ -85,7 +104,10 @@ function Statement({ status }: { status: BankStatus }) {
                 />
               ))}
             </div>
-            <BankMovements account={selected} />
+            <BankMovements
+              account={selected}
+              onDecide={(movement) => setDeciding({ movement, action: currentAction(movement) })}
+            />
           </>
         ) : (
           <p className="list-message">
@@ -93,8 +115,16 @@ function Statement({ status }: { status: BankStatus }) {
           </p>
         )}
       </section>
+      {activating && <BankActivationModal onClose={() => setActivating(false)} />}
+      {deciding && <BankDecisionModal {...deciding} onClose={() => setDeciding(null)} />}
     </>
   );
+}
+
+/** O que já vale hoje; ligado a uma conta, a pessoa escolhe de novo para não desfazer sem querer. */
+function currentAction({ outcome, linked }: BankMovement): BankDecisionAction | undefined {
+  if (linked || outcome === 'HELD') return undefined;
+  return outcome === 'IGNORED' ? 'IGNORE' : 'COUNT';
 }
 
 function AccountCard({

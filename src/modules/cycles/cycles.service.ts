@@ -71,10 +71,7 @@ export class CyclesService {
       await Promise.all([
         this.prisma.transaction.findMany({
           where: { userId, deletedAt: null, occurredAt: { gte: start, lt: end } },
-          include: {
-            category: { select: { name: true } },
-            payable: { select: { id: true } },
-          },
+          include: { category: { select: { name: true } } },
         }),
         this.prisma.recurrence.findMany({
           where: {
@@ -98,7 +95,10 @@ export class CyclesService {
             deletedAt: null,
             status: { not: PayableStatus.CANCELLED },
           },
-          include: { category: { select: { name: true } } },
+          include: {
+            category: { select: { name: true } },
+            transaction: { select: { deletedAt: true } },
+          },
         }),
         this.prisma.investmentContribution.findMany({
           where: { userId, deletedAt: null, contributedAt: { gte: start, lt: end } },
@@ -119,11 +119,9 @@ export class CyclesService {
       categoryName: item.category?.name ?? null,
       amount: Number(item.amount),
     }));
-    const linkedPayableIds = new Set(
-      transactions.map((item) => item.payable?.id).filter((id): id is string => Boolean(id)),
-    );
+    // A conta paga conta pelo lançamento, no mês em que ele caiu, que pode não ser o da competência.
     payables
-      .filter((item) => !linkedPayableIds.has(item.id))
+      .filter((item) => !item.transaction || item.transaction.deletedAt)
       .forEach((item) =>
         events.push({
           id: `payable:${item.id}`,

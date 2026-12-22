@@ -24,6 +24,7 @@ import { BankStatementService } from './bank-statement.service';
 import { BankSyncGuard } from './bank-sync.guard';
 import { BankSyncService } from './bank-sync.service';
 import { BANK_SYNC_SETTINGS, BankSyncSettings } from './bank-sync.settings';
+import { BankCommitmentsDto } from './dto/bank-commitments.dto';
 import { BankMovementQueryDto } from './dto/bank-movement-query.dto';
 import { BankMovementDto } from './dto/bank-movement.dto';
 import { BankStatusDto, BankSyncStartedDto } from './dto/bank-status.dto';
@@ -59,6 +60,13 @@ export class BankSyncController {
   @ApiAcceptedResponse({ type: BankSyncStartedDto })
   sync(): Promise<BankSyncStartedDto> {
     return this.bankSyncService.start(this.settings);
+  }
+
+  @Get('commitments')
+  @ApiOperation({ summary: 'Parcelas que ainda vao vencer, por mes.' })
+  @ApiOkResponse({ type: BankCommitmentsDto })
+  getCommitments(): Promise<BankCommitmentsDto> {
+    return this.bankStatementService.getCommitments(this.settings);
   }
 
   @Get('movements')

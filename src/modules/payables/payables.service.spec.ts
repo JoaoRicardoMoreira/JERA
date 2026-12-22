@@ -37,6 +37,8 @@ describe('PayablesService', () => {
       update: jest.fn(),
     },
     transaction: { create: jest.fn() },
+    bankMovement: { findMany: jest.fn().mockResolvedValue([]) },
+    $executeRaw: jest.fn(),
   };
   const prisma = {
     recurrence: { findMany: jest.fn() },

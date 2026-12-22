@@ -46,4 +46,8 @@ export const envValidationSchema = Joi.object({
     .allow('')
     .optional(),
   BANK_SYNC_USER_ID: Joi.string().uuid().allow('').optional(),
+  BANK_SYNC_START_DATE: Joi.string()
+    .pattern(/^\d{4}-(0[1-9]|1[0-2])-01$/)
+    .allow('')
+    .optional(),
 });

@@ -87,6 +87,9 @@ describe('TransactionsService', () => {
       categoryName: 'Alimentacao',
       description: 'Mercado',
       occurredAt: '2026-07-03T12:00:00.000Z',
+      bankAccountId: null,
+      installmentNumber: null,
+      totalInstallments: null,
       createdAt: '2026-07-03T12:01:00.000Z',
       updatedAt: '2026-07-03T12:01:00.000Z',
     });
@@ -200,6 +203,18 @@ describe('TransactionsService', () => {
     await expect(
       service.getTotals(userId, { month: 7, year: 2026, type: TransactionType.EXPENSE }),
     ).resolves.toEqual({ total: '170.10', count: 4, categories });
+  });
+
+  it.each([
+    ['manual', null],
+    [categoryId, categoryId],
+    [undefined, undefined],
+  ])('should translate the account filter %p to %p', async (input, expected) => {
+    repository.sumByCategory.mockResolvedValue([]);
+
+    await service.getTotals(userId, { month: 7, year: 2026, accountId: input });
+
+    expect(repository.sumByCategory.mock.calls[0][0].accountId).toBe(expected);
   });
 
   it('should group the whole filtered month', async () => {

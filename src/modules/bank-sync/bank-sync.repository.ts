@@ -3,12 +3,16 @@ import { BankMovement } from '@prisma/client';
 
 import { saoPauloDay } from '../../common/utils/sao-paulo-date.util';
 import { PrismaService } from '../../database/prisma.service';
+import { lockEntries, NO_DESTINATION, refreshEntry, undoEntry } from './entries/entry-links';
 import { PluggyError, PluggyErrorCode } from './pluggy/pluggy.client';
 import { AccountData, MovementData } from './pluggy/pluggy.mapper';
 import { reconcileMovements, StoredMovement } from './reconcile-movements';
 
 export type ConnectionErrorCode =
   'NEEDS_AUTHORIZATION' | 'ITEM_NOT_FOUND' | 'UPDATING' | 'PARTIAL' | 'UNAVAILABLE';
+
+/** `ENTRIES_FAILED`: o extrato foi atualizado, mas os lançamentos não. */
+export type SyncErrorCode = PluggyErrorCode | 'ENTRIES_FAILED';
 
 // Um reinício do servidor no meio da busca não pode travar as próximas.
 export const LOCK_LIFETIME_MS = 10 * 60 * 1000;
@@ -35,7 +39,7 @@ export class BankSyncRepository {
     return count === 1;
   }
 
-  async release(userId: string, errorCode: PluggyErrorCode | null): Promise<void> {
+  async release(userId: string, errorCode: SyncErrorCode | null): Promise<void> {
     await this.prisma.bankSync.update({
       where: { userId },
       data: { runningSince: null, errorCode },
@@ -80,6 +84,12 @@ export class BankSyncRepository {
   ): Promise<{ created: number; updated: number; removed: number }> {
     return this.prisma.$transaction(
       async (tx) => {
+        const { userId } = await tx.bankConnection.findUniqueOrThrow({
+          where: { id: connectionId },
+          select: { userId: true },
+        });
+        await lockEntries(tx, userId);
+
         const data = { ...account, connectionId, lastSyncedAt: now };
         const { id: accountId } = await tx.bankAccount.upsert({
           where: { pluggyId: account.pluggyId },
@@ -97,6 +107,7 @@ export class BankSyncRepository {
 
         const changed = matched.filter(({ stored: before, incoming }) => differs(before, incoming));
         for (const { stored: before, incoming } of changed) {
+          await refreshEntry(tx, before, incoming);
           await tx.bankMovement.update({
             where: { id: before.id },
             data: { ...incoming, missingSince: null, removedAt: null },
@@ -119,6 +130,18 @@ export class BankSyncRepository {
         await tx.bankMovement.updateMany({
           where: { id: { in: removed.map((item) => item.id) } },
           data: { removedAt: now },
+        });
+
+        // Se o movimento voltar, é avaliado de novo; só um "não conta" da pessoa continua valendo.
+        for (const { id } of removed) {
+          await undoEntry(tx, id);
+        }
+        await tx.bankMovement.updateMany({
+          where: {
+            id: { in: removed.map((item) => item.id) },
+            NOT: { decidedByUser: true, outcome: 'IGNORED' },
+          },
+          data: NO_DESTINATION,
         });
 
         return { created: created.length, updated: changed.length, removed: removed.length };

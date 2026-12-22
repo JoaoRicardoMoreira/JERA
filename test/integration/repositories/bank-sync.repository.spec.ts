@@ -29,6 +29,7 @@ const movement = (pluggyId: string, overrides: Partial<MovementData> = {}): Move
   operationType: 'PIX',
   pluggyCategory: null,
   isOwnTransfer: false,
+  isPersonTransfer: false,
   installmentNumber: null,
   totalInstallments: null,
   purchasedAt: null,

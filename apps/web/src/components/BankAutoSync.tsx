@@ -2,10 +2,10 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
-import { bankKeys } from '@/lib/query';
+import { invalidateMoney } from '@/lib/query';
 import { useBankStatus, useBankSync } from './useBank';
 
-/** Busca os dados do banco quando ficam velhos e atualiza o extrato quando a busca termina. */
+/** Busca os dados do banco quando ficam velhos e atualiza as telas quando a busca termina. */
 export function BankAutoSync() {
   const queryClient = useQueryClient();
   const { status } = useBankStatus();
@@ -21,7 +21,7 @@ export function BankAutoSync() {
 
   useEffect(() => {
     if (wasSyncing.current && !syncing) {
-      void queryClient.invalidateQueries({ queryKey: bankKeys.movements });
+      invalidateMoney(queryClient);
     }
     wasSyncing.current = syncing;
   }, [syncing, queryClient]);

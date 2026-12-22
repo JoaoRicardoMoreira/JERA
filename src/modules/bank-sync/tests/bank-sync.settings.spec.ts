@@ -31,6 +31,7 @@ describe('readBankSyncSettings', () => {
         clientSecret: 'secret-value',
         itemIds: ['a', 'b'],
         secretExpiresOn: null,
+        startDate: '2027-01-01',
       },
       missing: [],
     });
@@ -40,6 +41,20 @@ describe('readBankSyncSettings', () => {
     const { settings } = readBankSyncSettings({ ...env, PLUGGY_SECRET_CREATED_ON: '2026-12-22' });
 
     expect(settings?.secretExpiresOn).toEqual(new Date('2027-06-20T00:00:00.000Z'));
+  });
+});
+
+describe('entries start date', () => {
+  it('reads BANK_SYNC_START_DATE', () => {
+    const { settings } = readBankSyncSettings({
+      PLUGGY_CLIENT_ID: 'client',
+      PLUGGY_CLIENT_SECRET: 'secret-value',
+      PLUGGY_ITEM_IDS: 'a',
+      BANK_SYNC_USER_ID: '2e3c3c78-26dc-4a97-8c6c-cc3b8f4e8f4c',
+      BANK_SYNC_START_DATE: '2027-02-01',
+    });
+
+    expect(settings?.startDate).toBe('2027-02-01');
   });
 });
 
@@ -58,6 +73,9 @@ describe('bank sync environment validation', () => {
     [{ BANK_SYNC_USER_ID: 'x' }, ['BANK_SYNC_USER_ID']],
     [{ PLUGGY_SECRET_CREATED_ON: 'ontem' }, ['PLUGGY_SECRET_CREATED_ON']],
     [{ PLUGGY_SECRET_CREATED_ON: '2026-12-22' }, []],
+    [{ BANK_SYNC_START_DATE: '' }, []],
+    [{ BANK_SYNC_START_DATE: '2027-02-01' }, []],
+    [{ BANK_SYNC_START_DATE: '2027-02-15' }, ['BANK_SYNC_START_DATE']],
   ])('validates %p', (env, expected) => {
     expect(errorsFor(env as Record<string, string>)).toEqual(expected);
   });

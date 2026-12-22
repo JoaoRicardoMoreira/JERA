@@ -40,6 +40,9 @@ export function BankWarnings({ status }: { status: BankStatus }) {
   return (
     <div className="bank-warnings" role="status">
       {keys && <p>{keys}</p>}
+      {status.entries.failed && (
+        <p>O extrato chegou, mas os lançamentos não foram criados. Toque em Atualizar.</p>
+      )}
       {status.problems.map(({ code, accountNames }) => (
         <p key={code}>{problemText(code, accountNames)}</p>
       ))}

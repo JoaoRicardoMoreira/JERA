@@ -1,0 +1,191 @@
+import { Prisma, TransactionType } from '@prisma/client';
+
+import { saoPauloDay } from '../../../common/utils/sao-paulo-date.util';
+import { MovementData } from '../pluggy/pluggy.mapper';
+import { directionOf } from './match-existing';
+
+type Tx = Prisma.TransactionClient;
+
+export const NO_DESTINATION = {
+  outcome: null,
+  needsReview: false,
+  reason: null,
+  decidedByUser: false,
+} as const;
+
+/** Lançamentos guardam o dia ao meio-dia UTC, venha ele do banco ou da pessoa. */
+export const entryDate = (occurredAt: Date): Date =>
+  new Date(`${saoPauloDay(occurredAt)}T12:00:00.000Z`);
+
+const absolute = (amount: string) => new Prisma.Decimal(amount).abs();
+
+/** Uma escrita por vez para cada pessoa: a busca e uma resposta na tela não se atropelam. */
+export async function lockEntries(tx: Tx, userId: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`bank-entries:${userId}`}, 0))`;
+}
+
+/** Desfaz o que o movimento causou. O que já existia antes dele continua existindo. */
+export async function undoEntry(tx: Tx, movementId: string): Promise<void> {
+  const { transactionId, createdEntry, payableId, executionId } =
+    await tx.bankMovement.findUniqueOrThrow({
+      where: { id: movementId },
+      select: { transactionId: true, createdEntry: true, payableId: true, executionId: true },
+    });
+
+  await tx.bankMovement.update({
+    where: { id: movementId },
+    data: { transactionId: null, createdEntry: false, payableId: null, executionId: null },
+  });
+
+  if (payableId) {
+    await tx.payable.update({
+      where: { id: payableId },
+      data: { status: 'PENDING', paidAt: null, transactionId: null },
+    });
+  }
+
+  if (executionId) {
+    await tx.recurrenceExecution.delete({ where: { id: executionId } });
+  }
+
+  if (transactionId && createdEntry) {
+    await tx.transaction.updateMany({
+      where: { id: transactionId, deletedAt: null },
+      data: { deletedAt: new Date() },
+    });
+  }
+}
+
+/** Leva ao lançamento o que mudou no banco, menos os campos que a pessoa já alterou. */
+export async function refreshEntry(
+  tx: Tx,
+  before: MovementData & { id: string },
+  now: MovementData,
+): Promise<void> {
+  const movement = await tx.bankMovement.findUniqueOrThrow({
+    where: { id: before.id },
+    select: { createdEntry: true, transaction: true },
+  });
+  const entry = movement.transaction;
+
+  if (!movement.createdEntry || !entry) {
+    return;
+  }
+
+  if (directionOf(before.amount) !== directionOf(now.amount)) {
+    await undoEntry(tx, before.id);
+    await tx.bankMovement.update({ where: { id: before.id }, data: NO_DESTINATION });
+    return;
+  }
+
+  const data: Prisma.TransactionUpdateInput = {};
+
+  if (before.amount !== now.amount && entry.amount.equals(absolute(before.amount))) {
+    data.amount = absolute(now.amount);
+  }
+
+  if (before.description !== now.description && entry.description === before.description) {
+    data.description = now.description;
+  }
+
+  const [oldDate, newDate] = [entryDate(before.occurredAt), entryDate(now.occurredAt)];
+
+  if (oldDate.getTime() !== newDate.getTime() && entry.occurredAt.getTime() === oldDate.getTime()) {
+    data.occurredAt = newDate;
+  }
+
+  if (Object.keys(data).length) {
+    await tx.transaction.update({ where: { id: entry.id }, data });
+  }
+}
+
+const BILL_WINDOW_MS = 5 * 24 * 60 * 60 * 1000;
+
+/**
+ * Lançamento que o banco já trouxe para uma conta ou receita que a pessoa está resolvendo à mão;
+ * nulo quando não há, e quem chamou cria o seu. Precisa da trava de `lockEntries`.
+ */
+export async function claimImportedEntry(
+  tx: Tx,
+  userId: string,
+  bill: {
+    type: TransactionType;
+    amount: Prisma.Decimal;
+    date: Date;
+    description: string | null;
+    categoryId: string | null;
+  },
+): Promise<string | null> {
+  const day = new Date(`${bill.date.toISOString().slice(0, 10)}T12:00:00.000Z`).getTime();
+  const found = await tx.bankMovement.findMany({
+    where: {
+      createdEntry: true,
+      payableId: null,
+      executionId: null,
+      transaction: {
+        userId,
+        type: bill.type,
+        amount: bill.amount,
+        deletedAt: null,
+        occurredAt: { gte: new Date(day - BILL_WINDOW_MS), lte: new Date(day + BILL_WINDOW_MS) },
+        payable: null,
+        recurrenceExecution: null,
+      },
+    },
+    select: {
+      id: true,
+      decidedByUser: true,
+      transaction: { select: { id: true, occurredAt: true } },
+    },
+    orderBy: { id: 'asc' },
+  });
+  const distance = (item: (typeof found)[number]) =>
+    Math.abs((item.transaction?.occurredAt.getTime() ?? 0) - day);
+  const [nearest] = found.sort((a, b) => distance(a) - distance(b));
+
+  if (!nearest?.transaction) {
+    return null;
+  }
+
+  if (!nearest.decidedByUser) {
+    await tx.transaction.update({
+      where: { id: nearest.transaction.id },
+      data: {
+        description: bill.description?.trim() || undefined,
+        categoryId: bill.categoryId ?? undefined,
+      },
+    });
+  }
+
+  await tx.bankMovement.update({
+    where: { id: nearest.id },
+    // Passa a ser o pagamento que a pessoa registrou: desfazer o movimento não pode apagá-lo.
+    data: { createdEntry: false, needsReview: false, decidedByUser: true, reason: 'LINKED' },
+  });
+
+  return nearest.transaction.id;
+}
+
+/** Quem corrige um lançamento importado já respondeu a dúvida sobre ele. */
+export async function confirmEntry(tx: Tx, transactionId: string): Promise<void> {
+  await tx.bankMovement.updateMany({
+    where: { transactionId },
+    data: { needsReview: false, decidedByUser: true },
+  });
+}
+
+/** Excluir um lançamento que veio do banco vale como "não conta", para ele não voltar. */
+export async function rejectEntry(tx: Tx, transactionId: string): Promise<void> {
+  const movement = await tx.bankMovement.findUnique({
+    where: { transactionId },
+    select: { id: true },
+  });
+
+  if (movement) {
+    await undoEntry(tx, movement.id);
+    await tx.bankMovement.update({
+      where: { id: movement.id },
+      data: { outcome: 'IGNORED', needsReview: false, decidedByUser: true, reason: 'USER' },
+    });
+  }
+}
