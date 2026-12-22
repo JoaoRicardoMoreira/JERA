@@ -3060,11 +3060,8 @@ td b {
     grid-template-columns: 1fr;
   }
   .transaction-filters {
-    align-items: stretch;
-    flex-direction: column;
-  }
-  .transaction-filters > * {
-    flex: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
   }
   .transaction-groups summary {
     grid-template-columns: minmax(0, 1fr) auto;
