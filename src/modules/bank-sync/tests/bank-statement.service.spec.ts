@@ -14,6 +14,7 @@ const settings: BankSyncSettings = {
   clientSecret: 'client-secret',
   itemIds: ['item-1', 'item-2'],
   secretExpiresOn: null,
+  startDate: '2027-01-01',
 };
 const account = (name: string, overrides = {}) => ({
   id: `id-${name}`,

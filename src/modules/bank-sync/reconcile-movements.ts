@@ -63,7 +63,7 @@ function identityKey(item: MovementData): string {
     : `avulsa|${item.occurredAt.getTime()}|${item.amount}`;
 }
 
-/** Os pares mais parecidos primeiro; entre iguais, prefere o salvo que ainda não foi removido. */
+/** Os pares mais parecidos primeiro; entre iguais, o de mesmo valor e o que não foi removido. */
 function pairByDescription(stored: StoredMovement[], incoming: MovementData[]) {
   const pairs = stored
     .flatMap((before) =>
@@ -76,6 +76,7 @@ function pairByDescription(stored: StoredMovement[], incoming: MovementData[]) {
     .sort(
       (a, b) =>
         b.likeness - a.likeness ||
+        Number(sameAmount(b)) - Number(sameAmount(a)) ||
         Number(a.stored.removedAt !== null) - Number(b.stored.removedAt !== null),
     );
   const used = new Set<StoredMovement | MovementData>();
@@ -89,6 +90,9 @@ function pairByDescription(stored: StoredMovement[], incoming: MovementData[]) {
     return [{ stored: before, incoming: now }];
   });
 }
+
+const sameAmount = (pair: { stored: StoredMovement; incoming: MovementData }) =>
+  pair.stored.amount === pair.incoming.amount;
 
 function likeness(first: string, second: string): number {
   const a = normalizeText(first);

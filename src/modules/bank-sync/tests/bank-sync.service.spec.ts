@@ -12,6 +12,7 @@ const settings: BankSyncSettings = {
   clientSecret: 'client-secret',
   itemIds: ['item-1'],
   secretExpiresOn: null,
+  startDate: '2027-01-01',
 };
 const account = { id: 'acc-1', type: 'BANK', name: 'Conta Exemplo', balance: 1234.56 };
 const transaction = {

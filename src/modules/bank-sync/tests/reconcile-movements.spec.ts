@@ -10,6 +10,7 @@ const movement = (pluggyId: string, overrides: Partial<MovementData> = {}): Move
   operationType: null,
   pluggyCategory: null,
   isOwnTransfer: false,
+  isPersonTransfer: false,
   installmentNumber: null,
   totalInstallments: null,
   purchasedAt: null,
@@ -62,6 +63,24 @@ describe('reconcileMovements', () => {
     });
 
     expect(summary([stored(movement('a'))], [changed]).matched).toEqual(['a>a']);
+  });
+
+  it('keeps tied identical installments in place when ids change', () => {
+    const cheap = { amount: '-10.00' };
+    const expensive = { amount: '-20.00' };
+    const before = [
+      stored(installment('old-cheap', 1, undefined, cheap)),
+      stored(installment('old-expensive', 1, undefined, expensive)),
+    ];
+    const now = [
+      installment('new-expensive', 1, undefined, expensive),
+      installment('new-cheap', 1, undefined, cheap),
+    ];
+
+    expect(summary(before, now).matched).toEqual([
+      'old-cheap>new-cheap',
+      'old-expensive>new-expensive',
+    ]);
   });
 
   it('matches an installment whose id, date and description changed', () => {

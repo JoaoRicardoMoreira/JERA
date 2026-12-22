@@ -6,6 +6,8 @@ export interface BankSyncSettings {
   clientSecret: string;
   itemIds: string[];
   secretExpiresOn: Date | null;
+  /** Primeiro dia (AAAA-MM-DD) cujos movimentos viram lançamentos, quando a pessoa ligar. */
+  startDate: string;
 }
 
 const REQUIRED = [
@@ -15,6 +17,7 @@ const REQUIRED = [
   'BANK_SYNC_USER_ID',
 ] as const;
 const SECRET_LIFETIME_DAYS = 180;
+const DEFAULT_START_DATE = '2027-01-01';
 
 /** Sem as variáveis, a função fica desligada; `missing` traz só nomes, nunca valores. */
 export function readBankSyncSettings(env: Record<string, string | undefined>): {
@@ -41,6 +44,7 @@ export function readBankSyncSettings(env: Record<string, string | undefined>): {
         ),
       ].filter(Boolean),
       secretExpiresOn: secretExpiry(read('PLUGGY_SECRET_CREATED_ON')),
+      startDate: read('BANK_SYNC_START_DATE') || DEFAULT_START_DATE,
     },
     missing: [],
   };

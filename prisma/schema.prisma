@@ -98,6 +98,22 @@ enum BankMovementStatus {
   POSTED
 }
 
+enum BankMovementOutcome {
+  COUNTED
+  HELD
+  IGNORED
+}
+
+enum BankRuleDirection {
+  IN
+  OUT
+}
+
+enum BankRuleAction {
+  COUNT
+  IGNORE
+}
+
 model User {
   id           String    @id @default(uuid()) @db.Uuid
   name         String    @db.VarChar(120)
@@ -133,6 +149,8 @@ model User {
   financialCycleReviews      FinancialCycleReview[]
   bankSync                   BankSync?
   bankConnections            BankConnection[]
+  bankRules                  BankRule[]
+  bankCategoryLinks          BankCategoryLink[]
 
   @@map("users")
 }
@@ -197,11 +215,13 @@ model Category {
   updatedAt DateTime        @updatedAt @map("updated_at")
   deletedAt DateTime?       @map("deleted_at")
 
-  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   transactions Transaction[]
   goals        Goal[]
   recurrences  Recurrence[]
   payables     Payable[]
+  bankRules    BankRule[]
+  bankLinks    BankCategoryLink[]
 
   @@unique([userId, name, type], map: "uq_categories_user_name_type")
   @@index([userId], map: "idx_categories_user_id")
@@ -223,6 +243,9 @@ model Transaction {
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   payable  Payable?
+
+  recurrenceExecution RecurrenceExecution?
+  bankMovement        BankMovement?
 
   @@index([userId, occurredAt], map: "idx_transactions_user_occurred_at")
   @@index([userId, type], map: "idx_transactions_user_type")
@@ -309,6 +332,7 @@ model Recurrence {
   category   Category?             @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   payables   Payable[]
   executions RecurrenceExecution[]
+  bankRules  BankRule[]
 
   @@index([userId, status], map: "idx_recurrences_user_status")
   @@index([categoryId], map: "idx_recurrences_category_id")
@@ -316,15 +340,18 @@ model Recurrence {
 }
 
 model RecurrenceExecution {
-  id           String   @id @default(uuid()) @db.Uuid
-  userId       String   @map("user_id") @db.Uuid
-  recurrenceId String   @map("recurrence_id") @db.Uuid
-  month        Int
-  year         Int
-  processedAt  DateTime @default(now()) @map("processed_at")
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  recurrenceId  String   @map("recurrence_id") @db.Uuid
+  month         Int
+  year          Int
+  processedAt   DateTime @default(now()) @map("processed_at")
+  transactionId String?  @unique(map: "uq_recurrence_executions_transaction") @map("transaction_id") @db.Uuid
 
-  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  recurrence Recurrence @relation(fields: [recurrenceId], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recurrence   Recurrence    @relation(fields: [recurrenceId], references: [id], onDelete: Cascade)
+  transaction  Transaction?  @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+  bankMovement BankMovement?
 
   @@unique([recurrenceId, year, month], map: "uq_recurrence_executions_period")
   @@index([userId, year, month], map: "idx_recurrence_executions_user_period")
@@ -353,6 +380,8 @@ model Payable {
   recurrence  Recurrence?  @relation(fields: [recurrenceId], references: [id], onDelete: SetNull)
   transaction Transaction? @relation(fields: [transactionId], references: [id], onDelete: SetNull)
   category    Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  bankMovement BankMovement?
 
   @@unique([userId, recurrenceId, competenceMonth, competenceYear], map: "uq_payables_recurrence_competence")
   @@index([userId, competenceYear, competenceMonth], map: "idx_payables_user_competence")
@@ -456,6 +485,7 @@ model BankSync {
   runningSince  DateTime? @map("running_since")
   lastAttemptAt DateTime? @map("last_attempt_at")
   errorCode     String?   @map("error_code") @db.VarChar(40)
+  entriesFrom   DateTime? @map("entries_from")
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
@@ -505,27 +535,73 @@ model BankAccount {
 
 /// Movimento do extrato. `amount` é negativo quando o dinheiro sai, em conta e em cartão.
 model BankMovement {
-  id                String             @id @default(uuid()) @db.Uuid
-  accountId         String             @map("account_id") @db.Uuid
-  pluggyId          String             @map("pluggy_id") @db.VarChar(64)
-  occurredAt        DateTime           @map("occurred_at")
-  description       String             @db.VarChar(255)
-  amount            Decimal            @db.Decimal(14, 2)
+  id                String               @id @default(uuid()) @db.Uuid
+  accountId         String               @map("account_id") @db.Uuid
+  pluggyId          String               @map("pluggy_id") @db.VarChar(64)
+  occurredAt        DateTime             @map("occurred_at")
+  description       String               @db.VarChar(255)
+  amount            Decimal              @db.Decimal(14, 2)
   status            BankMovementStatus
-  operationType     String?            @map("operation_type") @db.VarChar(60)
-  pluggyCategory    String?            @map("pluggy_category") @db.VarChar(80)
-  isOwnTransfer     Boolean            @default(false) @map("is_own_transfer")
-  installmentNumber Int?               @map("installment_number")
-  totalInstallments Int?               @map("total_installments")
-  purchasedAt       DateTime?          @map("purchased_at")
-  missingSince      DateTime?          @map("missing_since")
-  removedAt         DateTime?          @map("removed_at")
-  createdAt         DateTime           @default(now()) @map("created_at")
-  updatedAt         DateTime           @updatedAt @map("updated_at")
+  operationType     String?              @map("operation_type") @db.VarChar(60)
+  pluggyCategory    String?              @map("pluggy_category") @db.VarChar(80)
+  isOwnTransfer     Boolean              @default(false) @map("is_own_transfer")
+  installmentNumber Int?                 @map("installment_number")
+  totalInstallments Int?                 @map("total_installments")
+  purchasedAt       DateTime?            @map("purchased_at")
+  missingSince      DateTime?            @map("missing_since")
+  removedAt         DateTime?            @map("removed_at")
+  isPersonTransfer  Boolean              @default(false) @map("is_person_transfer")
+  outcome           BankMovementOutcome?
+  needsReview       Boolean              @default(false) @map("needs_review")
+  reason            String?              @db.VarChar(30)
+  decidedByUser     Boolean              @default(false) @map("decided_by_user")
+  transactionId     String?              @unique(map: "uq_bank_movements_transaction") @map("transaction_id") @db.Uuid
+  createdEntry      Boolean              @default(false) @map("created_entry")
+  payableId         String?              @unique(map: "uq_bank_movements_payable") @map("payable_id") @db.Uuid
+  executionId       String?              @unique(map: "uq_bank_movements_execution") @map("execution_id") @db.Uuid
+  createdAt         DateTime             @default(now()) @map("created_at")
+  updatedAt         DateTime             @updatedAt @map("updated_at")
 
-  account BankAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  account     BankAccount          @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  transaction Transaction?         @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+  payable     Payable?             @relation(fields: [payableId], references: [id], onDelete: SetNull)
+  execution   RecurrenceExecution? @relation(fields: [executionId], references: [id], onDelete: SetNull)
 
   @@unique([accountId, pluggyId], map: "uq_bank_movements_account_pluggy")
   @@index([accountId, occurredAt], map: "idx_bank_movements_account_occurred_at")
   @@map("bank_movements")
+}
+
+model BankRule {
+  id           String            @id @default(uuid()) @db.Uuid
+  userId       String            @map("user_id") @db.Uuid
+  merchantKey  String            @map("merchant_key") @db.VarChar(255)
+  direction    BankRuleDirection
+  action       BankRuleAction?
+  categoryId   String?           @map("category_id") @db.Uuid
+  recurrenceId String?           @map("recurrence_id") @db.Uuid
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category   Category?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  recurrence Recurrence? @relation(fields: [recurrenceId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, merchantKey, direction], map: "uq_bank_rules_merchant")
+  @@map("bank_rules")
+}
+
+model BankCategoryLink {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  key        String   @db.VarChar(40)
+  categoryId String   @map("category_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key], map: "uq_bank_category_links_key")
+  @@map("bank_category_links")
 }
