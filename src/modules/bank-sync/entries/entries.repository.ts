@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { PayableOrigin, PayableStatus, Prisma, TransactionType } from '@prisma/client';
 
 import { PrismaService } from '../../../database/prisma.service';
+import { updateTogether } from '../update-together';
 import { loadCandidates } from './entry-candidates';
 import { lockActiveCategories, resolveCategories } from './entry-categories';
 import { countsOn, entryDate, lockEntries, undoEntry } from './entry-links';
@@ -128,6 +130,8 @@ async function saveVerdicts(
     ...new Set(counted.flatMap((verdict) => categoryOf(verdict) ?? [])),
   ]);
 
+  const entries: (Prisma.TransactionCreateManyInput & { id: string; movementId: string })[] = [];
+
   for (const verdict of verdicts) {
     const movement = byId.get(verdict.movementId);
 
@@ -139,26 +143,62 @@ async function saveVerdicts(
       await undoEntry(tx, movement.id);
     }
 
-    const categoryId = categoryOf(verdict);
-    const entry =
-      verdict.outcome === 'COUNTED'
-        ? await createEntry(tx, userId, movement, {
-            link: verdict.link,
-            categoryId: categoryId && active.has(categoryId) ? categoryId : null,
-          })
-        : {};
-
-    await tx.bankMovement.update({
-      where: { id: movement.id },
-      data: {
-        outcome: verdict.outcome,
-        needsReview: verdict.needsReview,
-        reason: verdict.reason,
-        ...entry,
-      },
-    });
+    if (verdict.link) {
+      await tx.bankMovement.update({
+        where: { id: movement.id },
+        data: await createEntry(tx, userId, movement, { link: verdict.link, categoryId: null }),
+      });
+    } else if (verdict.outcome === 'COUNTED') {
+      const categoryId = categoryOf(verdict);
+      entries.push({
+        ...entryData(userId, movement),
+        id: randomUUID(),
+        categoryId: categoryId && active.has(categoryId) ? categoryId : null,
+        movementId: movement.id,
+      });
+    }
   }
+
+  await createEntries(tx, entries);
+  await updateTogether(
+    verdicts.map(({ movementId, outcome, needsReview, reason }) => ({
+      id: movementId,
+      data: { outcome, needsReview, reason },
+    })),
+    (ids, data) => tx.bankMovement.updateMany({ where: { id: { in: ids } }, data }),
+  );
 }
+
+/** Cria todos de uma vez: uma ida ao banco por lançamento estouraria o tempo da transação. */
+async function createEntries(
+  tx: Tx,
+  entries: (Prisma.TransactionCreateManyInput & { id: string; movementId: string })[],
+): Promise<void> {
+  if (!entries.length) {
+    return;
+  }
+
+  await tx.transaction.createMany({ data: entries.map(({ movementId: _, ...entry }) => entry) });
+  await tx.$executeRaw`
+    UPDATE bank_movements
+    SET transaction_id = created.transaction_id, created_entry = true
+    FROM unnest(
+      ${entries.map(({ movementId }) => movementId)}::uuid[],
+      ${entries.map(({ id }) => id)}::uuid[]
+    ) AS created (movement_id, transaction_id)
+    WHERE bank_movements.id = created.movement_id`;
+}
+
+const entryData = (
+  userId: string,
+  movement: Pick<EntryMovement, 'amount' | 'description' | 'occurredAt' | 'billDate'>,
+) => ({
+  userId,
+  type: directionOf(movement.amount) === 'IN' ? TransactionType.INCOME : TransactionType.EXPENSE,
+  amount: new Prisma.Decimal(movement.amount).abs(),
+  occurredAt: entryDate(movement),
+  description: movement.description,
+});
 
 /** Cria o lançamento, ou liga ao que já existe. Devolve o que o movimento precisa lembrar. */
 export async function createEntry(
@@ -174,11 +214,7 @@ export async function createEntry(
   const bill = link && (await findBill(tx, link));
   const { id: transactionId } = await tx.transaction.create({
     data: {
-      userId,
-      type:
-        directionOf(movement.amount) === 'IN' ? TransactionType.INCOME : TransactionType.EXPENSE,
-      amount: new Prisma.Decimal(movement.amount).abs(),
-      occurredAt: entryDate(movement),
+      ...entryData(userId, movement),
       description: bill?.description?.trim() || movement.description,
       categoryId: bill ? bill.categoryId : categoryId,
     },
