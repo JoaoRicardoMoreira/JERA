@@ -43,6 +43,7 @@ describe('RecurrencesService', () => {
       findActiveByUserId: jest.fn(),
       softDelete: jest.fn(),
       findCategoryForUser: jest.fn(),
+      findProcessedIds: jest.fn().mockResolvedValue([]),
       processDueRecurrences: jest.fn(),
     };
 
@@ -183,8 +184,8 @@ describe('RecurrencesService', () => {
     expect(repository.processDueRecurrences).toHaveBeenCalledWith(
       expect.objectContaining({
         userId,
-        periodStart: new Date('2026-07-01T00:00:00.000Z'),
-        periodEnd: new Date('2026-08-01T00:00:00.000Z'),
+        month: 7,
+        year: 2026,
         recurrences: [
           expect.objectContaining({
             id: recurrence.id,
@@ -206,26 +207,9 @@ describe('RecurrencesService', () => {
     });
   });
 
-  it('should not duplicate recurrence processing in the same month', async () => {
-    const alreadyProcessed = new RecurrenceEntity(
-      recurrence.id,
-      recurrence.userId,
-      recurrence.categoryId,
-      recurrence.categoryName,
-      recurrence.amount,
-      recurrence.type,
-      recurrence.frequency,
-      recurrence.status,
-      recurrence.description,
-      recurrence.startDate,
-      recurrence.endDate,
-      new Date('2026-07-10T10:00:00.000Z'),
-      recurrence.createdAt,
-      recurrence.updatedAt,
-      recurrence.deletedAt,
-    );
-
-    repository.findActiveByUserId.mockResolvedValue([alreadyProcessed]);
+  it('should not duplicate a period that was processed outside its own month', async () => {
+    repository.findActiveByUserId.mockResolvedValue([recurrence]);
+    repository.findProcessedIds.mockResolvedValue([recurrence.id]);
     repository.processDueRecurrences.mockResolvedValue({
       processedCount: 0,
       skippedCount: 0,
@@ -237,6 +221,7 @@ describe('RecurrencesService', () => {
       year: 2026,
     });
 
+    expect(repository.findProcessedIds).toHaveBeenCalledWith(userId, 7, 2026);
     expect(repository.processDueRecurrences).toHaveBeenCalledWith(
       expect.objectContaining({
         recurrences: [],
@@ -249,5 +234,21 @@ describe('RecurrencesService', () => {
       skippedCount: 1,
       createdTransactionIds: [],
     });
+  });
+
+  it('should process a period even when the recurrence ran for another month today', async () => {
+    const processedToday = Object.assign(Object.create(RecurrenceEntity.prototype), recurrence, {
+      lastProcessedAt: new Date('2026-07-10T10:00:00.000Z'),
+    }) as RecurrenceEntity;
+    repository.findActiveByUserId.mockResolvedValue([processedToday]);
+    repository.processDueRecurrences.mockResolvedValue({
+      processedCount: 1,
+      skippedCount: 0,
+      createdTransactionIds: [],
+    });
+
+    await service.processRecurrences(userId, { month: 7, year: 2026 });
+
+    expect(repository.processDueRecurrences.mock.calls[0][0].recurrences).toHaveLength(1);
   });
 });

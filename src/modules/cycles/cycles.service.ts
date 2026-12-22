@@ -67,8 +67,8 @@ export class CyclesService {
     const start = this.periodStart(period);
     const end = this.periodEnd(period);
     const asOf = this.asOfDate(period, new Date());
-    const [transactions, recurrences, payables, investments, goalContributions] = await Promise.all(
-      [
+    const [transactions, recurrences, executions, payables, investments, goalContributions] =
+      await Promise.all([
         this.prisma.transaction.findMany({
           where: { userId, deletedAt: null, occurredAt: { gte: start, lt: end } },
           include: {
@@ -85,6 +85,10 @@ export class CyclesService {
             OR: [{ endDate: null }, { endDate: { gte: start } }],
           },
           include: { category: { select: { name: true } } },
+        }),
+        this.prisma.recurrenceExecution.findMany({
+          where: { userId, month: period.month, year: period.year },
+          select: { recurrenceId: true },
         }),
         this.prisma.payable.findMany({
           where: {
@@ -103,8 +107,7 @@ export class CyclesService {
           where: { userId, deletedAt: null, contributedAt: { gte: start, lt: end } },
           include: { financialGoal: { select: { name: true } } },
         }),
-      ],
-    );
+      ]);
 
     const events: InternalEvent[] = transactions.map((item) => ({
       id: `transaction:${item.id}`,
@@ -137,11 +140,9 @@ export class CyclesService {
     const payableRecurrenceIds = new Set(
       payables.map((item) => item.recurrenceId).filter((id): id is string => Boolean(id)),
     );
+    const processedRecurrenceIds = new Set(executions.map((item) => item.recurrenceId));
     recurrences.forEach((recurrence) => {
-      const processedInPeriod =
-        recurrence.lastProcessedAt &&
-        recurrence.lastProcessedAt >= start &&
-        recurrence.lastProcessedAt < end;
+      const processedInPeriod = processedRecurrenceIds.has(recurrence.id);
       if (
         (recurrence.type === TransactionType.INCOME && processedInPeriod) ||
         (recurrence.type === TransactionType.EXPENSE && payableRecurrenceIds.has(recurrence.id))

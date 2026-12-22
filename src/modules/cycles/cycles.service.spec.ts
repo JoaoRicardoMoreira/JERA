@@ -6,7 +6,7 @@ describe('CyclesService', () => {
     where?: { occurredAt?: { gte?: Date }; contributedAt?: { gte?: Date } };
   }) => (args.where?.occurredAt?.gte ?? args.where?.contributedAt?.gte)?.getUTCMonth() === 6;
 
-  function createService() {
+  function createService(processedRecurrences: { recurrenceId: string }[] = []) {
     const prisma = {
       transaction: {
         findMany: jest.fn(async (args) =>
@@ -48,6 +48,7 @@ describe('CyclesService', () => {
             : [],
         ),
       },
+      recurrenceExecution: { findMany: jest.fn().mockResolvedValue(processedRecurrences) },
       payable: { findMany: jest.fn().mockResolvedValue([]) },
       investmentContribution: {
         findMany: jest.fn(async (args) =>
@@ -106,5 +107,17 @@ describe('CyclesService', () => {
     expect(prisma.financialCycleReview.upsert).toHaveBeenCalled();
     expect(result.closing.available).toBe(true);
     expect(result.map.availableBalance).toBe('700.00');
+  });
+
+  it('does not project an income recurrence already processed for the period', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-09-04T12:00:00.000Z'));
+    const { service, prisma } = createService([{ recurrenceId: 'salary' }]);
+
+    const result = await service.getOverview('user-id', { month: 7, year: 2026 });
+
+    expect(prisma.recurrenceExecution.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: 'user-id', month: 7, year: 2026 } }),
+    );
+    expect(result.map.projectedIncome).toBe('0.00');
   });
 });

@@ -113,6 +113,7 @@ model User {
   financialGoals             FinancialGoal[]
   financialGoalContributions FinancialGoalContribution[]
   recurrences                Recurrence[]
+  recurrenceExecutions       RecurrenceExecution[]
   payables                   Payable[]
   investmentConfig           InvestmentConfig?
   investmentContributions    InvestmentContribution[]
@@ -292,13 +293,30 @@ model Recurrence {
   updatedAt       DateTime            @updatedAt @map("updated_at")
   deletedAt       DateTime?           @map("deleted_at")
 
-  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  payables Payable[]
+  user       User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category   Category?             @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  payables   Payable[]
+  executions RecurrenceExecution[]
 
   @@index([userId, status], map: "idx_recurrences_user_status")
   @@index([categoryId], map: "idx_recurrences_category_id")
   @@map("recurrences")
+}
+
+model RecurrenceExecution {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  recurrenceId String   @map("recurrence_id") @db.Uuid
+  month        Int
+  year         Int
+  processedAt  DateTime @default(now()) @map("processed_at")
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recurrence Recurrence @relation(fields: [recurrenceId], references: [id], onDelete: Cascade)
+
+  @@unique([recurrenceId, year, month], map: "uq_recurrence_executions_period")
+  @@index([userId, year, month], map: "idx_recurrence_executions_user_period")
+  @@map("recurrence_executions")
 }
 
 model Payable {

@@ -17,51 +17,26 @@ export class DashboardRepositoryImpl implements DashboardRepository {
 
   async getTransactionTotals(period: DashboardPeriod): Promise<DashboardTransactionTotalsEntity> {
     const { periodStart, periodEnd } = this.getPeriodRange(period);
-    const [income, expense, transactionCount] = await this.prisma.$transaction([
-      this.prisma.transaction.aggregate({
-        where: {
-          userId: period.userId,
-          type: TransactionType.INCOME,
-          deletedAt: null,
-          occurredAt: {
-            gte: periodStart,
-            lt: periodEnd,
-          },
+    const totals = await this.prisma.transaction.groupBy({
+      by: ['type'],
+      where: {
+        userId: period.userId,
+        deletedAt: null,
+        occurredAt: {
+          gte: periodStart,
+          lt: periodEnd,
         },
-        _sum: {
-          amount: true,
-        },
-      }),
-      this.prisma.transaction.aggregate({
-        where: {
-          userId: period.userId,
-          type: TransactionType.EXPENSE,
-          deletedAt: null,
-          occurredAt: {
-            gte: periodStart,
-            lt: periodEnd,
-          },
-        },
-        _sum: {
-          amount: true,
-        },
-      }),
-      this.prisma.transaction.count({
-        where: {
-          userId: period.userId,
-          deletedAt: null,
-          occurredAt: {
-            gte: periodStart,
-            lt: periodEnd,
-          },
-        },
-      }),
-    ]);
+      },
+      _sum: { amount: true },
+      _count: { _all: true },
+    });
+    const totalOf = (type: TransactionType): string =>
+      new Prisma.Decimal(totals.find((total) => total.type === type)?._sum.amount ?? 0).toFixed(2);
 
     return new DashboardTransactionTotalsEntity(
-      new Prisma.Decimal(income._sum.amount ?? 0).toFixed(2),
-      new Prisma.Decimal(expense._sum.amount ?? 0).toFixed(2),
-      transactionCount,
+      totalOf(TransactionType.INCOME),
+      totalOf(TransactionType.EXPENSE),
+      totals.reduce((count, total) => count + total._count._all, 0),
     );
   }
 
@@ -69,7 +44,7 @@ export class DashboardRepositoryImpl implements DashboardRepository {
     period: DashboardPeriod,
   ): Promise<DashboardRecurrenceTotalsEntity> {
     const { periodStart, periodEnd } = this.getPeriodRange(period);
-    const [recurrences, paidPayables] = await Promise.all([
+    const [recurrences, paidPayables, executions] = await Promise.all([
       this.prisma.recurrence.findMany({
         where: {
           userId: period.userId,
@@ -84,7 +59,6 @@ export class DashboardRepositoryImpl implements DashboardRepository {
           type: true,
           frequency: true,
           startDate: true,
-          lastProcessedAt: true,
         },
       }),
       this.prisma.payable.findMany({
@@ -98,7 +72,12 @@ export class DashboardRepositoryImpl implements DashboardRepository {
         },
         select: { recurrenceId: true },
       }),
+      this.prisma.recurrenceExecution.findMany({
+        where: { userId: period.userId, month: period.month, year: period.year },
+        select: { recurrenceId: true },
+      }),
     ]);
+    const processedRecurrenceIds = new Set(executions.map((item) => item.recurrenceId));
     const paidRecurrenceIds = new Set(paidPayables.map((item) => item.recurrenceId));
     const due = recurrences.filter(
       (item) =>
@@ -106,9 +85,7 @@ export class DashboardRepositoryImpl implements DashboardRepository {
           item.startDate.getUTCMonth() === period.month - 1) &&
         (item.type === TransactionType.EXPENSE
           ? !paidRecurrenceIds.has(item.id)
-          : !item.lastProcessedAt ||
-            item.lastProcessedAt < periodStart ||
-            item.lastProcessedAt >= periodEnd),
+          : !processedRecurrenceIds.has(item.id)),
     );
     const income = due
       .filter((item) => item.type === TransactionType.INCOME)

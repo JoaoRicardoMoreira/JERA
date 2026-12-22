@@ -24,6 +24,7 @@ export interface RecurrenceCategoryReference {
 export interface RecurrenceRepository {
   create(data: CreateRecurrenceData): Promise<RecurrenceEntity>;
   findActiveByUserId(userId: string): Promise<RecurrenceEntity[]>;
+  findProcessedIds(userId: string, month: number, year: number): Promise<string[]>;
   softDelete(userId: string, recurrenceId: string): Promise<boolean>;
   findCategoryForUser(
     userId: string,
