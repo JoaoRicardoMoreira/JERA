@@ -1,14 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { BankSync, Prisma } from '@prisma/client';
 
-import { PaginatedResult } from '../../common/interfaces/pagination.interface';
 import { saoPauloDay, saoPauloMonthRange } from '../../common/utils/sao-paulo-date.util';
 import { BankStatementRepository, MovementDetails } from './bank-statement.repository';
 import { ConnectionErrorCode, LOCK_LIFETIME_MS } from './bank-sync.repository';
 import { BankSyncSettings } from './bank-sync.settings';
 import { BankCommitmentsDto } from './dto/bank-commitments.dto';
 import { BankMovementQueryDto } from './dto/bank-movement-query.dto';
-import { BankMovementDto, BankPendingMovementDto } from './dto/bank-movement.dto';
+import { BankMovementDto, BankMovementPage, BankPendingMovementDto } from './dto/bank-movement.dto';
 import {
   BankAccountDto,
   BankKeysStatus,
@@ -106,7 +105,7 @@ export class BankStatementService {
   async getMovements(
     settings: BankSyncSettings,
     query: BankMovementQueryDto,
-  ): Promise<PaginatedResult<BankMovementDto>> {
+  ): Promise<BankMovementPage> {
     const account = await this.repository.findAccount(
       settings.userId,
       settings.itemIds,
@@ -120,7 +119,7 @@ export class BankStatementService {
       });
     }
 
-    const { items, meta } = await this.repository.findMovements(
+    const { items, meta, totals } = await this.repository.findMovements(
       account.id,
       saoPauloMonthRange(query.year, query.month),
       { page: query.page, limit: query.limit },
@@ -129,6 +128,7 @@ export class BankStatementService {
     return {
       items: items.map(toMovement),
       meta,
+      totals,
     };
   }
 }

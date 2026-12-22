@@ -1,5 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 
+import { PaginatedResult } from '../../../common/interfaces/pagination.interface';
+
 export class BankMovementDto {
   @ApiProperty()
   id: string;
@@ -60,3 +62,12 @@ export class BankPendingMovementDto extends BankMovementDto {
   @ApiProperty({ example: 'Conta corrente' })
   accountName: string;
 }
+
+/** Somas do mês inteiro, e não só da página. */
+export interface BankMovementTotals {
+  /** O que entrou. No cartão são os estornos: pagar uma fatura não diminui o total dela. */
+  received: string;
+  spent: string;
+}
+
+export type BankMovementPage = PaginatedResult<BankMovementDto> & { totals: BankMovementTotals };

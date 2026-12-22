@@ -51,7 +51,8 @@ export interface Verdict {
 }
 
 const PAIR_WINDOW_MS = 5 * 24 * 60 * 60 * 1000;
-const CARD_PAYMENT_CATEGORY = 'Credit card payment';
+export const CARD_PAYMENT_CATEGORY = 'Credit card payment';
+export const INVOICE_PAYMENT_OPERATION = 'PAGAMENTO_FATURA';
 const CARD_PAYMENT_TEXT = /pagamento (de fatura|cartao de credito)/;
 // Guardar ou resgatar o próprio dinheiro não é gasto nem renda; o aporte tem tela própria.
 const INVESTMENT_CATEGORIES = [
@@ -193,7 +194,7 @@ const ruleKey = (rule: Pick<LearnedRule, 'merchantKey' | 'direction'>) =>
 const isCardReceipt = (movement: EntryMovement) =>
   movement.accountType === 'CREDIT' &&
   directionOf(movement.amount) === 'IN' &&
-  (movement.operationType === 'PAGAMENTO_FATURA' ||
+  (movement.operationType === INVOICE_PAYMENT_OPERATION ||
     movement.pluggyCategory === CARD_PAYMENT_CATEGORY);
 
 const isCardPayment = (movement: EntryMovement) =>

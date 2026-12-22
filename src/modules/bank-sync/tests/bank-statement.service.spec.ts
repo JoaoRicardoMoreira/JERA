@@ -272,6 +272,7 @@ describe('BankStatementService', () => {
 
     it('lists the local month without internal fields', async () => {
       const meta = { page: 2 };
+      const totals = { received: '0.00', spent: '20.00' };
       repository.findAccount.mockResolvedValue({ id: 'account-1' });
       repository.findMovements.mockResolvedValue({
         items: [
@@ -295,6 +296,7 @@ describe('BankStatementService', () => {
           },
         ],
         meta,
+        totals,
       });
 
       await expect(service.getMovements(settings, query)).resolves.toEqual({
@@ -318,6 +320,7 @@ describe('BankStatementService', () => {
           },
         ],
         meta,
+        totals,
       });
       expect(repository.findAccount).toHaveBeenCalledWith(
         'user-1',

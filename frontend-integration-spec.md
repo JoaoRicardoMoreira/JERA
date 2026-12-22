@@ -857,6 +857,8 @@ interface BankStatus {
 
 // Itens de /bank/movements, com o mesmo `meta` do historico. O mes segue o horario de Brasilia.
 // No cartao, `month` e `year` sao os da fatura, e `occurredAt` continua sendo o dia da compra.
+// A resposta traz tambem `totals: { received, spent }`, do mes inteiro. No cartao, `received` sao os
+// estornos, sem os pagamentos de fatura; a fatura do mes e `spent - received`.
 interface BankMovement {
   id: string;
   occurredAt: string;

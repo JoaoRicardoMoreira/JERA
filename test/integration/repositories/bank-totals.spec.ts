@@ -87,6 +87,32 @@ describeWithTestDatabase('Bank entries in lists and totals', () => {
     });
   });
 
+  it('totals the whole month of an account and the invoice of a card', async () => {
+    const statement = new BankStatementService(new BankStatementRepository(prisma));
+    const settings = { userId, itemIds: [`item-${userId}`] } as never;
+    const totals = async (accountId: string, month = 1) =>
+      (await statement.getMovements(settings, { accountId, month, year: 2027, page: 1, limit: 1 }))
+        .totals;
+    const january = { billDate: new Date('2027-01-04T12:00:00.000Z') };
+    const card = (id: string, amount: string, overrides = {}) =>
+      bank.add(id, { accountId: bank.card.id, amount, ...january, ...overrides });
+    await bank.add('salary', { amount: '5000.00' });
+    await bank.add('rent', { amount: '-1200.10' });
+    await bank.add('gone', { amount: '-9.00', removedAt: new Date() });
+    await card('purchase', '-100.25');
+    await card('other', '-50.00', { occurredAt: new Date('2026-12-22T15:00:00.000Z') });
+    await card('refund', '30.00');
+    await card('next', '-70.00', { billDate: new Date('2027-02-04T12:00:00.000Z') });
+    // O pagamento de uma fatura não diminui o total dela.
+    await card('payment', '800.00', { billDate: null, operationType: 'PAGAMENTO_FATURA' });
+    await card('pix', '20.00', { billDate: null, pluggyCategory: 'Credit card payment' });
+
+    expect(await totals(bank.account.id)).toEqual({ received: '5000.00', spent: '1200.10' });
+    expect(await totals(bank.card.id)).toEqual({ received: '30.00', spent: '150.25' });
+    expect(await totals(bank.card.id, 2)).toEqual({ received: '0.00', spent: '70.00' });
+    expect(await totals(bank.card.id, 5)).toEqual({ received: '0.00', spent: '0.00' });
+  });
+
   it('projects a subscription charged to the card once a month', async () => {
     const subscription = await createTestRecurrence(prisma, {
       userId,
