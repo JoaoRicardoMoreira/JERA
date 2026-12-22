@@ -2,6 +2,7 @@ import { TransactionType } from '@prisma/client';
 
 import { PrismaService } from '../../../src/database/prisma.service';
 import { EntriesRepository } from '../../../src/modules/bank-sync/entries/entries.repository';
+import { undoEntry } from '../../../src/modules/bank-sync/entries/entry-links';
 import { CategoriesRepository } from '../../../src/modules/categories/categories.repository';
 import { PayablesService } from '../../../src/modules/payables/payables.service';
 import { RecurrencesRepository } from '../../../src/modules/recurrences/recurrences.repository';
@@ -110,6 +111,32 @@ describeWithTestDatabase('Manual changes alongside bank entries', () => {
     await payables.markPaid(userId, bill.id);
 
     expect(await active()).toHaveLength(2);
+  });
+
+  it('keeps the entry of a bill paid by hand when the bank movement disappears', async () => {
+    await bank.add('a');
+    await entries.apply(userId);
+    const bill = await createTestPayable(prisma, userId);
+    const { transactionId } = await payables.markPaid(userId, bill.id);
+
+    await prisma.$transaction(async (tx) => undoEntry(tx, (await movement('a')).id));
+    await prisma.bankMovement.updateMany({ data: { removedAt: new Date() } });
+    await bank.add('returned');
+    await entries.apply(userId);
+
+    expect((await active()).map(({ id }) => id)).toEqual([transactionId]);
+    expect(await movement('returned')).toMatchObject({ reason: 'LINKED', transactionId });
+  });
+
+  it('keeps the entry of income processed by hand when the bank movement disappears', async () => {
+    const salary = await createTestRecurrence(prisma, { userId, type: TransactionType.INCOME });
+    await bank.add('a', { amount: '3000.00' });
+    await entries.apply(userId);
+    await processIncome(salary.id);
+
+    await prisma.$transaction(async (tx) => undoEntry(tx, (await movement('a')).id));
+
+    expect(await active()).toHaveLength(1);
   });
 
   it('uses each imported entry for one bill only, the nearest first', async () => {

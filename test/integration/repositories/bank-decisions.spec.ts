@@ -8,6 +8,7 @@ import { ActivationRepository } from '../../../src/modules/bank-sync/entries/act
 import { DecisionsRepository } from '../../../src/modules/bank-sync/entries/decisions.repository';
 import { EntriesRepository } from '../../../src/modules/bank-sync/entries/entries.repository';
 import { DashboardRepositoryImpl } from '../../../src/modules/dashboard/dashboard.repository';
+import { PayablesService } from '../../../src/modules/payables/payables.service';
 import { createTestBank, createTestPayable } from '../helpers/bank';
 import {
   cleanupDatabase,
@@ -171,7 +172,7 @@ describeWithTestDatabase('Bank activation and decisions', () => {
     });
     expect(await statement.getPending(settings)).toEqual([
       expect.objectContaining({ amount: '50.00', reason: 'PERSON', accountName: 'BANK' }),
-      expect.objectContaining({ amount: '-30.00', reason: 'PERSON', canLearn: true }),
+      expect.objectContaining({ amount: '-30.00', reason: 'PERSON', merchantKey: 'loja exemplo' }),
     ]);
     const { items } = await statement.getMovements(settings, {
       accountId: bank.account.id,
@@ -305,6 +306,29 @@ describeWithTestDatabase('Bank activation and decisions', () => {
     await entries.apply(userId);
     expect(await movement('february')).toMatchObject({ reason: 'LINKED' });
     expect(await prisma.payable.count({ where: { status: 'PAID' } })).toBe(2);
+  });
+
+  it('shows an entry adopted by a bill paid by hand as linked, and separates it safely', async () => {
+    await bank.add('a');
+    await entries.apply(userId);
+    const bill = await createTestPayable(prisma, userId);
+    const { transactionId } = await new PayablesService(prisma).markPaid(userId, bill.id);
+    const [item] = (
+      await statement.getMovements(settings, {
+        accountId: bank.account.id,
+        month: 1,
+        year: 2027,
+        page: 1,
+        limit: 50,
+      })
+    ).items;
+    expect(item.linked).toBe(true);
+
+    await decide('a', { action: 'COUNT', onlyOnce: true });
+
+    expect(await active()).toHaveLength(2);
+    expect((await active()).map(({ id }) => id)).toContain(transactionId);
+    expect((await prisma.payable.findUnique({ where: { id: bill.id } }))?.status).toBe('PAID');
   });
 
   it('lists the bill with the closest amount and then the closest date first', async () => {

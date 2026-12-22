@@ -11,7 +11,7 @@ function doubt({ reason, amount }: BankMovement): string {
 
   switch (reason) {
     case 'CARD_UNMATCHED':
-      return 'Parece o pagamento de um cartão que não está conectado.';
+      return 'Parece pagamento de cartão. Se o cartão está no Extrato, espere a próxima atualização.';
     case 'REFUND':
       return 'Parece um estorno, mas a compra não foi encontrada.';
     case 'LINK_DOUBT':

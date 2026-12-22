@@ -47,8 +47,13 @@ export class BankMovementDto {
   @ApiProperty({ description: 'Ligado a uma conta, recorrencia ou lancamento que ja existia.' })
   linked: boolean;
 
-  @ApiProperty({ description: 'A resposta pode valer para os proximos do mesmo estabelecimento.' })
-  canLearn: boolean;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'mercado exemplo',
+    description: 'Nome que a resposta ensina para os proximos. Nulo quando nao ha o que ensinar.',
+  })
+  merchantKey: string | null;
 }
 
 export class BankPendingMovementDto extends BankMovementDto {

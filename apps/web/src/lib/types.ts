@@ -113,7 +113,8 @@ export interface BankMovement {
   categoryName: string | null;
   /** Ligado a uma conta, recorrência ou lançamento que já existia. */
   linked: boolean;
-  canLearn: boolean;
+  /** Nome que a resposta ensina para os próximos; nulo quando não há o que ensinar. */
+  merchantKey: string | null;
 }
 export type BankPendingMovement = BankMovement & { accountName: string };
 export type BankDecisionAction = 'COUNT' | 'IGNORE' | 'LINK';

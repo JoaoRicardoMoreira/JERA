@@ -314,4 +314,37 @@ describe('planEntries', () => {
     expect(first).toHaveLength(movements.length);
     expect(plan(applied(movements, first))).toEqual([]);
   });
+
+  describe('card payment already counted when the card side arrives', () => {
+    const arrived = card('arrived', '500.00', {
+      operationType: 'PAGAMENTO_FATURA',
+      occurredAt: at('2027-01-12'),
+    });
+    const payment = (overrides: Partial<EntryMovement>) =>
+      bank('pay', '-500.00', {
+        description: 'Pagamento de fatura',
+        operationType: 'OPERACAO_CREDITO',
+        outcome: 'COUNTED',
+        ...overrides,
+      });
+
+    it.each([
+      ['a learned rule', { reason: 'LEARNED' }],
+      ['the person', { reason: 'USER', decidedByUser: true }],
+    ])('stops counting what %s had counted', (_name, overrides) => {
+      expect(byId(plan([payment(overrides), arrived])).pay).toBe('IGNORED CARD_PAYMENT');
+    });
+
+    it('keeps what is linked to a bill or is from before the start', () => {
+      expect(byId(plan([payment({ linked: true }), arrived])).pay).toBeUndefined();
+      expect(
+        byId(
+          plan([
+            payment({ occurredAt: at('2026-12-31') }),
+            { ...arrived, occurredAt: at('2027-01-02') },
+          ]),
+        ).pay,
+      ).toBeUndefined();
+    });
+  });
 });

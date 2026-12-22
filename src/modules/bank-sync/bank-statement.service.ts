@@ -152,7 +152,7 @@ const toMovement = (item: MovementDetails): BankMovementDto => ({
   categoryId: item.transaction?.categoryId ?? null,
   categoryName: item.transaction?.category?.name ?? null,
   linked: isLinked(item),
-  canLearn: merchantKey(item.description) !== '',
+  merchantKey: merchantKey(item.description) || null,
 });
 
 const optionalMoney = (value: Prisma.Decimal | null) => value?.toFixed(2) ?? null;

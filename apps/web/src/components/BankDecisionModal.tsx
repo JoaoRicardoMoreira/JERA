@@ -13,6 +13,11 @@ export interface BankDecisionTarget {
   action?: BankDecisionAction;
 }
 
+function countLabel(income: boolean, linked: boolean): string {
+  if (linked) return income ? 'É outra renda, separada' : 'É outro gasto, separado';
+  return income ? 'É renda' : 'É gasto';
+}
+
 export function BankDecisionModal({
   movement,
   action: initialAction,
@@ -25,7 +30,7 @@ export function BankDecisionModal({
   const showMoney = (value: string | number) => (valuesVisible ? money(value) : 'R$ ••••••');
   const income = Number(movement.amount) > 0;
   const options: [BankDecisionAction, string][] = [
-    ['COUNT', income ? 'É renda' : 'É gasto'],
+    ['COUNT', countLabel(income, movement.linked)],
     ['IGNORE', 'Não conta'],
     ['LINK', income ? 'É uma receita prevista' : 'É uma conta prevista'],
   ];
@@ -38,7 +43,7 @@ export function BankDecisionModal({
       categoryId: form.get('categoryId') || undefined,
       billKind: billKind || undefined,
       billId,
-      onlyOnce: movement.canLearn && !form.has('always'),
+      onlyOnce: !form.has('always'),
     });
   }
 
@@ -111,10 +116,16 @@ export function BankDecisionModal({
           </select>
         </label>
       )}
-      {movement.canLearn && action && (
+      {movement.merchantKey && action && (
         <label className="check-label">
-          <input type="checkbox" name="always" defaultChecked />
-          Fazer isso sempre
+          {/* Deixar de contar sem avisar é o erro caro: fora das pendências, a pessoa precisa marcar. */}
+          <input
+            key={action}
+            type="checkbox"
+            name="always"
+            defaultChecked={action !== 'IGNORE' || movement.needsReview}
+          />
+          Fazer isso sempre com “{movement.merchantKey}”
         </label>
       )}
     </FormModal>

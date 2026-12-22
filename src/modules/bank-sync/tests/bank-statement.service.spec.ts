@@ -314,7 +314,7 @@ describe('BankStatementService', () => {
             categoryId: 'category-1',
             categoryName: 'Mercado',
             linked: false,
-            canLearn: true,
+            merchantKey: 'loja exemplo',
           },
         ],
         meta,

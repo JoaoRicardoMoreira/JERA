@@ -94,10 +94,20 @@ export function BankMovements({
   );
 }
 
-function destination({ outcome, needsReview, categoryName }: BankMovement): string | null {
+const ignoredReasons: Record<string, string> = {
+  CARD_PAYMENT: 'fatura',
+  OWN_TRANSFER: 'entre suas contas',
+  REFUND: 'estorno',
+  LEARNED: 'regra sua',
+};
+
+function destination(movement: BankMovement): string | null {
+  const { outcome, needsReview, categoryName, reason } = movement;
   if (!outcome) return null;
   if (needsReview) return 'Para resolver';
-  return outcome === 'IGNORED' ? 'Não conta' : (categoryName ?? 'Sem categoria');
+  if (outcome === 'COUNTED') return categoryName ?? 'Sem categoria';
+  const why = reason && ignoredReasons[reason];
+  return why ? `Não conta · ${why}` : 'Não conta';
 }
 
 function MovementRow({ movement, onDecide }: { movement: BankMovement; onDecide(): void }) {

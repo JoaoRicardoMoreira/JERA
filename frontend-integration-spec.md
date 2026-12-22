@@ -870,7 +870,7 @@ interface BankMovement {
   categoryId: string | null;
   categoryName: string | null;
   linked: boolean; // ligado a uma conta, recorrencia ou lancamento que ja existia
-  canLearn: boolean; // a resposta pode valer para os proximos
+  merchantKey: string | null; // nome que a resposta ensina para os proximos; null: nao ha o que ensinar
 }
 
 // GET /bank/pending: ate 100, do mais antigo ao mais novo.

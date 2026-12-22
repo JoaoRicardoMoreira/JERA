@@ -159,7 +159,8 @@ export async function claimImportedEntry(
 
   await tx.bankMovement.update({
     where: { id: nearest.id },
-    data: { needsReview: false, decidedByUser: true, reason: 'LINKED' },
+    // Passa a ser o pagamento que a pessoa registrou: desfazer o movimento não pode apagá-lo.
+    data: { createdEntry: false, needsReview: false, decidedByUser: true, reason: 'LINKED' },
   });
 
   return nearest.transaction.id;

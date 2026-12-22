@@ -65,6 +65,7 @@ const INVESTMENT_CATEGORIES = [
 
 /**
  * Decide o destino dos movimentos a partir de `from` que ainda não têm um, ou que esperam resposta.
+ * Só revê o que já foi decidido quando descobre que era o pagamento de um cartão conectado.
  * Recebe também os demais, que servem de par. Devolve só o que mudou.
  */
 export function planEntries(input: {
@@ -151,6 +152,17 @@ export function planEntries(input: {
 
   for (const movement of movements) {
     const open = movement.outcome === null || movement.needsReview;
+
+    // Contado antes de o lado do cartão chegar: as compras já entraram, a fatura não pode somar.
+    if (
+      movement.outcome === 'COUNTED' &&
+      paidCards.has(movement.id) &&
+      !movement.linked &&
+      movement.occurredAt >= input.from
+    ) {
+      verdicts.set(movement.id, { movementId: movement.id, ...ignored('CARD_PAYMENT') });
+      continue;
+    }
 
     if (open && !movement.decidedByUser && movement.occurredAt >= input.from) {
       verdicts.set(movement.id, { movementId: movement.id, ...decide(movement) });
