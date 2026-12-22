@@ -104,6 +104,96 @@ describe('BankSyncService', () => {
     expect(repository.release).toHaveBeenCalledWith('user-1', null);
   });
 
+  it('dates every account of a complete sync like the bank itself', async () => {
+    session.getAccounts.mockResolvedValue([account, { ...account, id: 'acc-2' }]);
+    repository.saveAccount.mockImplementation(async () => {
+      jest.setSystemTime(Date.now() + 5_000);
+      return { created: 0, updated: 0, removed: 0 };
+    });
+
+    await service.run(settings);
+
+    const dates = repository.saveAccount.mock.calls.map((call) => call[4]);
+    expect(dates).toEqual([NOW, NOW]);
+    expect(lastSaved('item-1').syncedAt).toEqual(NOW);
+  });
+
+  describe('when the bank delivered only part of the data', () => {
+    const partial = (statusDetail: object) =>
+      session.getItem.mockResolvedValue({
+        status: 'UPDATED',
+        executionStatus: 'PARTIAL_SUCCESS',
+        lastUpdatedAt: '2026-12-22T11:31:00.000Z',
+        statusDetail,
+      });
+    const updated = { isUpdated: true, lastUpdatedAt: '2026-12-22T11:31:00.000Z' };
+
+    it('saves what came, warns and uses the date of the oldest part', async () => {
+      partial({
+        accounts: { isUpdated: false, lastUpdatedAt: '2026-12-10T10:00:00.000Z' },
+        transactions: { isUpdated: false, lastUpdatedAt: '2026-12-01T10:00:00.000Z' },
+      });
+
+      await service.run(settings);
+
+      expect(repository.saveAccount).toHaveBeenCalledTimes(1);
+      expect(lastSaved('item-1')).toEqual({
+        errorCode: 'PARTIAL',
+        dataUpdatedAt: new Date('2026-12-01T10:00:00.000Z'),
+        syncedAt: NOW,
+      });
+    });
+
+    it('does not invent a date for a part that never came', async () => {
+      partial({ accounts: updated, transactions: { isUpdated: false, lastUpdatedAt: null } });
+
+      await service.run(settings);
+
+      expect(lastSaved('item-1')).toEqual({
+        errorCode: 'PARTIAL',
+        dataUpdatedAt: undefined,
+        syncedAt: NOW,
+      });
+    });
+
+    it('ignores parts the statement does not show', async () => {
+      const failed = { isUpdated: false, lastUpdatedAt: null };
+      partial({
+        accounts: updated,
+        transactions: updated,
+        investments: failed,
+        creditCards: failed,
+      });
+
+      await service.run(settings);
+
+      expect(lastSaved('item-1')).toMatchObject({ errorCode: null });
+    });
+
+    it('warns about cards when the bank has one', async () => {
+      session.getAccounts.mockResolvedValue([account, { ...account, id: 'card', type: 'CREDIT' }]);
+      partial({
+        accounts: updated,
+        creditCards: { isUpdated: false, lastUpdatedAt: '2026-12-02T10:00:00.000Z' },
+      });
+
+      await service.run(settings);
+
+      expect(lastSaved('item-1')).toMatchObject({
+        errorCode: 'PARTIAL',
+        dataUpdatedAt: new Date('2026-12-02T10:00:00.000Z'),
+      });
+    });
+  });
+
+  it('does not take an answer without accounts for a complete sync', async () => {
+    session.getAccounts.mockResolvedValue([]);
+
+    await service.run(settings);
+
+    expect(lastSaved('item-1')).toEqual({ errorCode: 'UNAVAILABLE' });
+  });
+
   it('continues with the other accounts when one fails, without marking the bank as synced', async () => {
     session.getAccounts.mockResolvedValue([account, { ...account, id: 'acc-2' }]);
     session.getTransactions

@@ -5,7 +5,7 @@ import { BankSyncRepository, ConnectionErrorCode } from './bank-sync.repository'
 import { BankSyncSettings } from './bank-sync.settings';
 import { PluggyClient, PluggyError, PluggySession } from './pluggy/pluggy.client';
 import { toAccountData, toMovementData } from './pluggy/pluggy.mapper';
-import { PluggyAccount, PluggyItem } from './pluggy/pluggy.types';
+import { PluggyAccount, PluggyItem, PluggyProductStatus } from './pluggy/pluggy.types';
 
 const WINDOW_DAYS = 60;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -71,6 +71,10 @@ export class BankSyncService {
       }
 
       accounts = await session.getAccounts(itemId);
+
+      if (!accounts.length) {
+        throw new PluggyError('UNAVAILABLE');
+      }
     } catch (error) {
       const errorCode = toConnectionError(this.report('Falha ao consultar um banco', error));
       await this.repository.saveConnection(userId, itemId, { errorCode });
@@ -78,11 +82,13 @@ export class BankSyncService {
     }
 
     const connection = await this.repository.saveConnection(userId, itemId, { errorCode: null });
+    // A mesma data em todas as contas permite saber depois quais deixaram de vir.
+    const now = new Date();
     let failed = false;
 
     for (const account of accounts) {
       try {
-        await this.syncAccount(session, connection.id, account);
+        await this.syncAccount(session, connection.id, account, now);
       } catch (error) {
         this.report('Falha ao atualizar uma conta', error);
         failed = true;
@@ -92,13 +98,7 @@ export class BankSyncService {
     await this.repository.saveConnection(
       userId,
       itemId,
-      failed
-        ? { errorCode: 'UNAVAILABLE' }
-        : {
-            errorCode: null,
-            dataUpdatedAt: item.lastUpdatedAt ? new Date(item.lastUpdatedAt) : undefined,
-            syncedAt: new Date(),
-          },
+      failed ? { errorCode: 'UNAVAILABLE' } : { ...readFreshness(item, accounts), syncedAt: now },
     );
   }
 
@@ -106,8 +106,8 @@ export class BankSyncService {
     session: PluggySession,
     connectionId: string,
     account: PluggyAccount,
+    now: Date,
   ): Promise<void> {
-    const now = new Date();
     const previous = await this.repository.findAccountSync(account.id);
     const from = firstDay(now, previous?.lastSyncedAt ?? null);
     const transactions = await session.getTransactions(account.id, from);
@@ -149,6 +149,25 @@ function findProblem(item: PluggyItem): ConnectionErrorCode | null {
     item.executionStatus?.startsWith('USER_AUTHORIZATION')
     ? 'NEEDS_AUTHORIZATION'
     : 'UNAVAILABLE';
+}
+
+/** Quando parte dos dados não veio, vale a data da parte mais antiga, e não a da última leitura. */
+function readFreshness(
+  item: PluggyItem,
+  accounts: PluggyAccount[],
+): { errorCode: ConnectionErrorCode | null; dataUpdatedAt?: Date } {
+  const { accounts: balances, transactions, creditCards } = item.statusDetail ?? {};
+  const hasCard = accounts.some((account) => account.type === 'CREDIT');
+  const late = [balances, transactions, hasCard ? creditCards : null].filter(
+    (product): product is PluggyProductStatus => product?.isUpdated === false,
+  );
+  const dates = late.length ? late.map((product) => product.lastUpdatedAt) : [item.lastUpdatedAt];
+  const [oldest] = dates.filter((date): date is string => !!date).sort();
+
+  return {
+    errorCode: late.length ? 'PARTIAL' : null,
+    dataUpdatedAt: oldest ? new Date(oldest) : undefined,
+  };
 }
 
 function toConnectionError(code: PluggyError['code']): ConnectionErrorCode {

@@ -808,7 +808,12 @@ GET /bank/movements?accountId=:id&month=12&year=2026&page=1&limit=50
 `POST /bank/sync` responde 202 com `{ started }` sem esperar a busca; acompanhe por `syncing` no status.
 
 ```ts
-type BankProblem = 'NEEDS_AUTHORIZATION' | 'ITEM_NOT_FOUND' | 'UPDATING' | 'UNAVAILABLE';
+type BankProblem =
+  | 'NEEDS_AUTHORIZATION'
+  | 'ITEM_NOT_FOUND'
+  | 'UPDATING'
+  | 'PARTIAL' // o banco entregou so parte dos dados
+  | 'UNAVAILABLE';
 
 interface BankStatus {
   syncing: boolean;
@@ -826,7 +831,7 @@ interface BankStatus {
     availableLimit: string | null;
     dueDate: string | null;
     dataUpdatedAt: string | null;
-    problem: BankProblem | null;
+    problem: BankProblem | 'MISSING' | null; // MISSING: nao veio na ultima busca completa
   }[];
   problems: { code: BankProblem; accountNames: string[] }[];
 }

@@ -8,7 +8,12 @@ import { ConnectionErrorCode, LOCK_LIFETIME_MS } from './bank-sync.repository';
 import { BankSyncSettings } from './bank-sync.settings';
 import { BankMovementQueryDto } from './dto/bank-movement-query.dto';
 import { BankMovementDto } from './dto/bank-movement.dto';
-import { BankKeysStatus, BankProblemDto, BankStatusDto } from './dto/bank-status.dto';
+import {
+  BankAccountDto,
+  BankKeysStatus,
+  BankProblemDto,
+  BankStatusDto,
+} from './dto/bank-status.dto';
 
 const HOUR_MS = 60 * 60 * 1000;
 const FRESH_FOR_MS = 12 * HOUR_MS;
@@ -43,20 +48,7 @@ export class BankStatementService {
       lastSyncedAt: syncedAt[0] ?? null,
       keys: keysStatus(settings.secretExpiresOn, sync),
       keysExpireOn: settings.secretExpiresOn?.toISOString().slice(0, 10) ?? null,
-      accounts: connections.flatMap((connection) =>
-        connection.accounts.map((account) => ({
-          id: account.id,
-          type: account.type,
-          name: account.name,
-          balance: account.balance.toFixed(2),
-          reservedBalance: account.reservedBalance.toFixed(2),
-          creditLimit: optionalMoney(account.creditLimit),
-          availableLimit: optionalMoney(account.availableLimit),
-          dueDate: account.dueDate,
-          dataUpdatedAt: connection.dataUpdatedAt,
-          problem: connection.errorCode as ConnectionErrorCode | null,
-        })),
-      ),
+      accounts: connections.flatMap(toAccounts).sort(missingLast),
       problems: findProblems(sync, connections),
     };
   }
@@ -100,6 +92,31 @@ export class BankStatementService {
 }
 
 const optionalMoney = (value: Prisma.Decimal | null) => value?.toFixed(2) ?? null;
+
+/** Uma conta que não veio na última busca completa continua visível, mas com a própria data. */
+function toAccounts(connection: Connection): BankAccountDto[] {
+  return connection.accounts.map((account) => {
+    const missing =
+      connection.lastSyncedAt !== null &&
+      (account.lastSyncedAt === null || account.lastSyncedAt < connection.lastSyncedAt);
+
+    return {
+      id: account.id,
+      type: account.type,
+      name: account.name,
+      balance: account.balance.toFixed(2),
+      reservedBalance: account.reservedBalance.toFixed(2),
+      creditLimit: optionalMoney(account.creditLimit),
+      availableLimit: optionalMoney(account.availableLimit),
+      dueDate: account.dueDate,
+      dataUpdatedAt: missing ? account.lastSyncedAt : connection.dataUpdatedAt,
+      problem: missing ? 'MISSING' : (connection.errorCode as ConnectionErrorCode | null),
+    };
+  });
+}
+
+const missingLast = (a: BankAccountDto, b: BankAccountDto) =>
+  Number(a.problem === 'MISSING') - Number(b.problem === 'MISSING');
 
 function keysStatus(expiresOn: Date | null, sync: BankSync | null): BankKeysStatus {
   if (sync?.errorCode === 'KEYS_REJECTED') {

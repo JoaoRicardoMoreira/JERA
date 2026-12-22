@@ -8,7 +8,7 @@ import { AccountData, MovementData } from './pluggy/pluggy.mapper';
 import { reconcileMovements, StoredMovement } from './reconcile-movements';
 
 export type ConnectionErrorCode =
-  'NEEDS_AUTHORIZATION' | 'ITEM_NOT_FOUND' | 'UPDATING' | 'UNAVAILABLE';
+  'NEEDS_AUTHORIZATION' | 'ITEM_NOT_FOUND' | 'UPDATING' | 'PARTIAL' | 'UNAVAILABLE';
 
 // Um reinício do servidor no meio da busca não pode travar as próximas.
 export const LOCK_LIFETIME_MS = 10 * 60 * 1000;

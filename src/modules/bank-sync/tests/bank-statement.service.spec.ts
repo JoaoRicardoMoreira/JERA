@@ -25,6 +25,7 @@ const account = (name: string, overrides = {}) => ({
   creditLimit: null,
   availableLimit: null,
   dueDate: null,
+  lastSyncedAt: hours(1),
   ...overrides,
 });
 const connection = (itemId: string, overrides = {}) => ({
@@ -190,6 +191,43 @@ describe('BankStatementService', () => {
       problem: null,
     });
     expect(JSON.stringify(result)).not.toMatch(/item-|pluggy|client-/i);
+  });
+
+  it('marks an account that stopped coming, with its own date and after the others', async () => {
+    const old = hours(48);
+    repository.findConnections.mockResolvedValue([
+      connection('item-1', {
+        accounts: [account('Cartão antigo', { lastSyncedAt: old }), account('Conta atual')],
+      }),
+      connection('item-2'),
+    ]);
+
+    const { accounts, problems } = await status();
+
+    expect(accounts.map((item) => [item.name, item.problem, item.dataUpdatedAt])).toEqual([
+      ['Conta atual', null, hours(3)],
+      ['Conta 2', null, hours(3)],
+      ['Cartão antigo', 'MISSING', old],
+    ]);
+    expect(problems).toEqual([]);
+  });
+
+  it('does not mark accounts when the last sync of the bank was incomplete', async () => {
+    repository.findConnections.mockResolvedValue([
+      connection('item-1', {
+        errorCode: 'UNAVAILABLE',
+        lastSyncedAt: hours(5),
+        accounts: [
+          account('Falhou', { lastSyncedAt: hours(5) }),
+          account('Atualizou', { lastSyncedAt: hours(1) }),
+        ],
+      }),
+    ]);
+
+    expect((await status()).accounts.map((item) => item.problem)).toEqual([
+      'UNAVAILABLE',
+      'UNAVAILABLE',
+    ]);
   });
 
   describe('movements', () => {

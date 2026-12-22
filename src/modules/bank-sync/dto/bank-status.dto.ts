@@ -6,6 +6,7 @@ export const CONNECTION_ERROR_CODES: ConnectionErrorCode[] = [
   'NEEDS_AUTHORIZATION',
   'ITEM_NOT_FOUND',
   'UPDATING',
+  'PARTIAL',
   'UNAVAILABLE',
 ];
 
@@ -39,8 +40,12 @@ export class BankAccountDto {
   @ApiProperty({ type: Date, nullable: true, description: 'Quando a Pluggy leu o banco.' })
   dataUpdatedAt: Date | null;
 
-  @ApiProperty({ enum: CONNECTION_ERROR_CODES, nullable: true })
-  problem: ConnectionErrorCode | null;
+  @ApiProperty({
+    enum: [...CONNECTION_ERROR_CODES, 'MISSING'],
+    nullable: true,
+    description: '`MISSING`: a conta nao veio na ultima busca completa do banco.',
+  })
+  problem: ConnectionErrorCode | 'MISSING' | null;
 }
 
 export class BankProblemDto {
