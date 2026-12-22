@@ -15,12 +15,23 @@ export const financeKeys = {
   settlement: ['finance', 'settlement'] as const,
 };
 
-/** O extrato só muda com a busca no banco, por isso fica fora de `financeKeys`. */
+/** O extrato e o que já foi decidido sobre ele. */
 export const bankKeys = {
+  all: ['bank'] as const,
   status: ['bank', 'status'] as const,
-  movements: ['bank', 'movements'] as const,
+  pending: ['bank', 'pending'] as const,
+  activation: ['bank', 'activation'] as const,
+  commitments: ['bank', 'commitments'] as const,
+  bills: (movementId: string) => ['bank', 'bills', movementId] as const,
   movementPage: (params: BankMovementParams) => ['bank', 'movements', params] as const,
 };
+
+/** Lançamentos e extrato mudam um ao outro: a importação cria lançamentos, e editá-los muda o extrato. */
+export function invalidateMoney(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: financeKeys.all });
+  void queryClient.invalidateQueries({ queryKey: bankKeys.all });
+}
+
 export interface BankMovementParams {
   accountId: string;
   month: number;

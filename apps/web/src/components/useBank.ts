@@ -1,10 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
-import { bankKeys, type BankMovementParams } from '@/lib/query';
-import type { BankMovementPage, BankStatus } from '@/lib/types';
+import { bankKeys, invalidateMoney, type BankMovementParams } from '@/lib/query';
+import type {
+  BankActivation,
+  BankBill,
+  BankCommitments,
+  BankMovementPage,
+  BankPendingMovement,
+  BankStatus,
+} from '@/lib/types';
 
 export const BANK_PAGE_SIZE = 50;
 const SYNC_POLL_INTERVAL = 3_000;
+const day = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' });
+
+/** O dia do movimento no horário do banco. */
+export const bankDay = (value: string) => day.format(new Date(value));
 
 /** `enabled` só é verdadeiro para a conta que tem o extrato; para as demais a API responde 404. */
 export function useBankStatus() {
@@ -41,6 +52,47 @@ export function useBankMovements(params: BankMovementParams) {
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[2].accountId === params.accountId ? previous : undefined,
   });
+}
+
+export const useBankPending = () =>
+  useQuery({
+    queryKey: bankKeys.pending,
+    queryFn: ({ signal }) => api<BankPendingMovement[]>('/bank/pending', { signal }),
+  });
+
+export const useBankActivation = () =>
+  useQuery({
+    queryKey: bankKeys.activation,
+    queryFn: ({ signal }) => api<BankActivation>('/bank/activation', { signal }),
+    // As contas podem ter mudado desde a última vez que a janela abriu.
+    gcTime: 0,
+  });
+
+export const useBankBills = (movementId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: bankKeys.bills(movementId),
+    queryFn: ({ signal }) => api<BankBill[]>(`/bank/movements/${movementId}/bills`, { signal }),
+    enabled,
+  });
+
+export function useBankCommitments() {
+  const { enabled } = useBankStatus();
+
+  return useQuery({
+    queryKey: bankKeys.commitments,
+    queryFn: ({ signal }) => api<BankCommitments>('/bank/commitments', { signal }),
+    enabled,
+  });
+}
+
+/** Grava uma escolha sobre o extrato e atualiza tudo que depende dela. */
+export function useBankAction() {
+  const queryClient = useQueryClient();
+
+  return async (path: string, method: 'POST' | 'PATCH', body: unknown) => {
+    await api(path, { method, body: JSON.stringify(body) });
+    invalidateMoney(queryClient);
+  };
 }
 
 export function useBankSync() {

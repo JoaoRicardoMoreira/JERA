@@ -34,6 +34,11 @@ export function TransactionTable({
               <td>{date(t.occurredAt)}</td>
               <td>
                 <b>{t.description || 'Sem descrição'}</b>
+                {t.totalInstallments && (
+                  <span className="installment">
+                    {t.installmentNumber} de {t.totalInstallments}
+                  </span>
+                )}
               </td>
               <td>
                 <span className="pill">{t.categoryName || 'Sem categoria'}</span>

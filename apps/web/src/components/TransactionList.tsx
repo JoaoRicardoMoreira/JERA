@@ -6,7 +6,9 @@ import type { Transaction, TransactionType } from '@/lib/types';
 import { useFinance } from './FinanceProvider';
 import { TransactionGroups } from './TransactionGroups';
 import { TransactionTable } from './TransactionTable';
+import { useBankStatus } from './useBank';
 import {
+  NO_ACCOUNT,
   NO_CATEGORY,
   PAGE_SIZE,
   useTransactionGroups,
@@ -26,10 +28,12 @@ export function TransactionList({
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [categoryId, setCategoryId] = useState('');
+  const [accountId, setAccountId] = useState('');
+  const { status: bank } = useBankStatus();
   const [grouped, setGrouped] = useState(false);
 
   // A página vale só para o mês e os filtros em que foi escolhida; ao mudar algum, volta à 1.
-  const scope = JSON.stringify([year, month, search, categoryId]);
+  const scope = JSON.stringify([year, month, search, categoryId, accountId]);
   const [paging, setPaging] = useState({ scope, page: 1 });
   const page = paging.scope === scope ? paging.page : 1;
   if (paging.scope !== scope) setPaging({ scope, page: 1 });
@@ -41,7 +45,7 @@ export function TransactionList({
     heading.current?.scrollIntoView({ block: 'start' });
   }
 
-  const filters = { search, categoryId };
+  const filters = { search, categoryId, accountId };
   const pageQuery = useTransactionPage(type, filters, page, !grouped);
   const groupsQuery = useTransactionGroups(type, filters, grouped);
   const query = grouped ? groupsQuery : pageQuery;
@@ -50,7 +54,7 @@ export function TransactionList({
   const count = grouped
     ? groupsQuery.data?.reduce((sum, group) => sum + group.count, 0)
     : meta?.totalItems;
-  const filtered = Boolean(search || categoryId);
+  const filtered = Boolean(search || categoryId || accountId);
   // Um vazio que veio da consulta anterior não diz nada sobre a atual.
   const waiting = query.isPending || (query.isPlaceholderData && !count);
 
@@ -105,6 +109,21 @@ export function TransactionList({
             ))}
           <option value={NO_CATEGORY}>Sem categoria</option>
         </select>
+        {bank?.entries.active && (
+          <select
+            aria-label="Filtrar por conta"
+            value={accountId}
+            onChange={(event) => setAccountId(event.target.value)}
+          >
+            <option value="">Todas as contas</option>
+            {bank.accounts.map((account) => (
+              <option value={account.id} key={account.id}>
+                {account.name}
+              </option>
+            ))}
+            <option value={NO_ACCOUNT}>Lançado à mão</option>
+          </select>
+        )}
         <label className="check-label">
           <input
             type="checkbox"
@@ -138,6 +157,7 @@ export function TransactionList({
                 setSearchInput('');
                 setSearch('');
                 setCategoryId('');
+                setAccountId('');
               }}
             >
               Limpar filtros

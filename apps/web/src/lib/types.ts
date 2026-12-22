@@ -37,6 +37,8 @@ export interface Transaction {
   categoryName: string | null;
   description: string | null;
   occurredAt: string;
+  installmentNumber: number | null;
+  totalInstallments: number | null;
 }
 export interface TransactionPage {
   items: Transaction[];
@@ -83,6 +85,15 @@ export interface BankStatus {
   keysExpireOn: string | null;
   accounts: BankAccount[];
   problems: { code: BankProblem; accountNames: string[] }[];
+  entries: {
+    startDate: string;
+    active: boolean;
+    /** O extrato chegou, mas os lançamentos não foram criados. */
+    failed: boolean;
+    pendingCount: number;
+    /** Total que não conta até ter resposta. */
+    heldTotal: string;
+  };
 }
 export interface BankMovement {
   id: string;
@@ -93,6 +104,33 @@ export interface BankMovement {
   status: 'PENDING' | 'POSTED';
   installmentNumber: number | null;
   totalInstallments: number | null;
+  /** Nulo: ainda não foi avaliado ou é de antes do início. */
+  outcome: 'COUNTED' | 'HELD' | 'IGNORED' | null;
+  needsReview: boolean;
+  reason: string | null;
+  transactionId: string | null;
+  categoryId: string | null;
+  categoryName: string | null;
+  /** Ligado a uma conta, recorrência ou lançamento que já existia. */
+  linked: boolean;
+  canLearn: boolean;
+}
+export type BankPendingMovement = BankMovement & { accountName: string };
+export type BankDecisionAction = 'COUNT' | 'IGNORE' | 'LINK';
+export interface BankBill {
+  kind: 'PAYABLE' | 'RECURRENCE';
+  id: string;
+  description: string;
+  amount: string;
+  dueDate: string;
+}
+export interface BankActivation {
+  startDate: string;
+  bills: (BankBill & { looksLikeInvoice: boolean })[];
+}
+export interface BankCommitments {
+  months: { month: number; year: number; total: string }[];
+  remainingTotal: string;
 }
 export interface BankMovementPage {
   items: BankMovement[];
