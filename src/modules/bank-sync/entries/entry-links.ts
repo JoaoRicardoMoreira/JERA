@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, TransactionType } from '@prisma/client';
 
 import { saoPauloDay } from '../../../common/utils/sao-paulo-date.util';
 import { MovementData } from '../pluggy/pluggy.mapper';
@@ -96,5 +96,95 @@ export async function refreshEntry(
 
   if (Object.keys(data).length) {
     await tx.transaction.update({ where: { id: entry.id }, data });
+  }
+}
+
+const BILL_WINDOW_MS = 5 * 24 * 60 * 60 * 1000;
+
+/**
+ * Lançamento que o banco já trouxe para uma conta ou receita que a pessoa está resolvendo à mão;
+ * nulo quando não há, e quem chamou cria o seu. Precisa da trava de `lockEntries`.
+ */
+export async function claimImportedEntry(
+  tx: Tx,
+  userId: string,
+  bill: {
+    type: TransactionType;
+    amount: Prisma.Decimal;
+    date: Date;
+    description: string | null;
+    categoryId: string | null;
+  },
+): Promise<string | null> {
+  const day = new Date(`${bill.date.toISOString().slice(0, 10)}T12:00:00.000Z`).getTime();
+  const found = await tx.bankMovement.findMany({
+    where: {
+      createdEntry: true,
+      payableId: null,
+      executionId: null,
+      transaction: {
+        userId,
+        type: bill.type,
+        amount: bill.amount,
+        deletedAt: null,
+        occurredAt: { gte: new Date(day - BILL_WINDOW_MS), lte: new Date(day + BILL_WINDOW_MS) },
+        payable: null,
+        recurrenceExecution: null,
+      },
+    },
+    select: {
+      id: true,
+      decidedByUser: true,
+      transaction: { select: { id: true, occurredAt: true } },
+    },
+    orderBy: { id: 'asc' },
+  });
+  const distance = (item: (typeof found)[number]) =>
+    Math.abs((item.transaction?.occurredAt.getTime() ?? 0) - day);
+  const [nearest] = found.sort((a, b) => distance(a) - distance(b));
+
+  if (!nearest?.transaction) {
+    return null;
+  }
+
+  if (!nearest.decidedByUser) {
+    await tx.transaction.update({
+      where: { id: nearest.transaction.id },
+      data: {
+        description: bill.description?.trim() || undefined,
+        categoryId: bill.categoryId ?? undefined,
+      },
+    });
+  }
+
+  await tx.bankMovement.update({
+    where: { id: nearest.id },
+    data: { needsReview: false, decidedByUser: true, reason: 'LINKED' },
+  });
+
+  return nearest.transaction.id;
+}
+
+/** Quem corrige um lançamento importado já respondeu a dúvida sobre ele. */
+export async function confirmEntry(tx: Tx, transactionId: string): Promise<void> {
+  await tx.bankMovement.updateMany({
+    where: { transactionId },
+    data: { needsReview: false, decidedByUser: true },
+  });
+}
+
+/** Excluir um lançamento que veio do banco vale como "não conta", para ele não voltar. */
+export async function rejectEntry(tx: Tx, transactionId: string): Promise<void> {
+  const movement = await tx.bankMovement.findUnique({
+    where: { transactionId },
+    select: { id: true },
+  });
+
+  if (movement) {
+    await undoEntry(tx, movement.id);
+    await tx.bankMovement.update({
+      where: { id: movement.id },
+      data: { outcome: 'IGNORED', needsReview: false, decidedByUser: true, reason: 'USER' },
+    });
   }
 }

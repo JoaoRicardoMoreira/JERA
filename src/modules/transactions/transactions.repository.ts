@@ -5,6 +5,7 @@ import { PaginatedResult } from '../../common/interfaces/pagination.interface';
 import { buildPaginationMeta, normalizePagination } from '../../common/utils/pagination.util';
 import { normalizeText } from '../../common/utils/text.util';
 import { PrismaService } from '../../database/prisma.service';
+import { confirmEntry, lockEntries, rejectEntry } from '../bank-sync/entries/entry-links';
 import { TransactionType } from './entities/transaction-type.enum';
 import { TransactionEntity } from './entities/transaction.entity';
 import {
@@ -91,6 +92,7 @@ export class TransactionsRepository implements TransactionRepository {
     data: UpdateTransactionData,
   ): Promise<TransactionEntity | null> {
     const transaction = await this.prisma.$transaction(async (prisma) => {
+      await lockEntries(prisma, userId);
       const result = await prisma.transaction.updateMany({
         where: {
           id: transactionId,
@@ -108,6 +110,8 @@ export class TransactionsRepository implements TransactionRepository {
       if (!result.count) {
         return null;
       }
+
+      await confirmEntry(prisma, transactionId);
 
       return prisma.transaction.findUnique({
         where: { id: transactionId },
@@ -228,18 +232,25 @@ export class TransactionsRepository implements TransactionRepository {
   }
 
   async softDelete(userId: string, transactionId: string): Promise<boolean> {
-    const result = await this.prisma.transaction.updateMany({
-      where: {
-        id: transactionId,
-        userId,
-        deletedAt: null,
-      },
-      data: {
-        deletedAt: new Date(),
-      },
-    });
+    return this.prisma.$transaction(async (prisma) => {
+      await lockEntries(prisma, userId);
+      const result = await prisma.transaction.updateMany({
+        where: {
+          id: transactionId,
+          userId,
+          deletedAt: null,
+        },
+        data: {
+          deletedAt: new Date(),
+        },
+      });
 
-    return result.count > 0;
+      if (result.count) {
+        await rejectEntry(prisma, transactionId);
+      }
+
+      return result.count > 0;
+    });
   }
 
   async findCategoryForUser(

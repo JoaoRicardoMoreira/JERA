@@ -10,6 +10,7 @@ import {
 } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
+import { claimImportedEntry, lockEntries } from '../bank-sync/entries/entry-links';
 import {
   CreatePayableDto,
   PayableGenerationResponseDto,
@@ -110,6 +111,7 @@ export class PayablesService {
 
   async markPaid(userId: string, id: string): Promise<PayableResponseDto> {
     const row = await this.prisma.$transaction(async (tx) => {
+      await lockEntries(tx, userId);
       const payable = await tx.payable.findFirst({
         where: { id, userId, deletedAt: null },
       });
@@ -123,22 +125,31 @@ export class PayablesService {
       if (payable.status === PayableStatus.CANCELLED) {
         throw new BadRequestException('Uma conta cancelada nao pode ser paga.');
       }
-      const transaction = await tx.transaction.create({
-        data: {
-          userId,
-          categoryId: payable.categoryId,
-          amount: payable.amount,
-          type: TransactionType.EXPENSE,
-          description: payable.description,
-          occurredAt: payable.dueDate,
-        },
+      const imported = await claimImportedEntry(tx, userId, {
+        ...payable,
+        type: TransactionType.EXPENSE,
+        date: payable.dueDate,
       });
+      const transactionId =
+        imported ??
+        (
+          await tx.transaction.create({
+            data: {
+              userId,
+              categoryId: payable.categoryId,
+              amount: payable.amount,
+              type: TransactionType.EXPENSE,
+              description: payable.description,
+              occurredAt: payable.dueDate,
+            },
+          })
+        ).id;
       return tx.payable.update({
         where: { id },
         data: {
           status: PayableStatus.PAID,
           paidAt: new Date(),
-          transactionId: transaction.id,
+          transactionId,
         },
         include: { category: { select: { name: true } } },
       });
