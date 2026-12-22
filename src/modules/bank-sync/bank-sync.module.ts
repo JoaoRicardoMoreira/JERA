@@ -7,6 +7,8 @@ import { BankSyncController } from './bank-sync.controller';
 import { BankSyncRepository } from './bank-sync.repository';
 import { BankSyncService } from './bank-sync.service';
 import { BANK_SYNC_SETTINGS, BankSyncSettings, readBankSyncSettings } from './bank-sync.settings';
+import { EntriesRepository } from './entries/entries.repository';
+import { EntriesService } from './entries/entries.service';
 import { PluggyClient } from './pluggy/pluggy.client';
 
 @Module({
@@ -30,6 +32,8 @@ import { PluggyClient } from './pluggy/pluggy.client';
     PluggyClient,
     BankSyncRepository,
     BankSyncService,
+    EntriesRepository,
+    EntriesService,
     BankStatementRepository,
     BankStatementService,
   ],

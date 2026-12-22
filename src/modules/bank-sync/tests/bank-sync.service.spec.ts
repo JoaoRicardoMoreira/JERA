@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import { BankSyncRepository } from '../bank-sync.repository';
 import { BankSyncService } from '../bank-sync.service';
 import { BankSyncSettings } from '../bank-sync.settings';
+import { EntriesService } from '../entries/entries.service';
 import { PluggyClient, PluggyError } from '../pluggy/pluggy.client';
 
 const NOW = new Date('2026-12-22T15:00:00.000Z');
@@ -33,9 +34,11 @@ describe('BankSyncService', () => {
     findAccountSync: jest.fn(),
     saveAccount: jest.fn(),
   };
+  const entries = { importEntries: jest.fn() };
   const service = new BankSyncService(
     client as unknown as PluggyClient,
     repository as unknown as BankSyncRepository,
+    entries as unknown as EntriesService,
   );
   const logs: unknown[] = [];
 
@@ -103,6 +106,36 @@ describe('BankSyncService', () => {
       syncedAt: NOW,
     });
     expect(repository.release).toHaveBeenCalledWith('user-1', null);
+  });
+
+  it('imports entries once, after every account', async () => {
+    session.getAccounts.mockResolvedValue([account, { ...account, id: 'acc-2' }]);
+
+    await service.run(settings);
+
+    expect(entries.importEntries).toHaveBeenCalledTimes(1);
+    expect(entries.importEntries).toHaveBeenCalledWith('user-1');
+    expect(entries.importEntries.mock.invocationCallOrder[0]).toBeGreaterThan(
+      repository.saveAccount.mock.invocationCallOrder[1],
+    );
+  });
+
+  it('keeps the statement and reports when entries fail', async () => {
+    entries.importEntries.mockRejectedValue(new Error('Pix Fulano 98.76'));
+
+    await service.run(settings);
+
+    expect(lastSaved('item-1')).toMatchObject({ errorCode: null, syncedAt: NOW });
+    expect(repository.release).toHaveBeenCalledWith('user-1', 'ENTRIES_FAILED');
+    expect(JSON.stringify(logs)).not.toMatch(/Fulano|98\.76/);
+  });
+
+  it('does not import when the keys are rejected', async () => {
+    client.authenticate.mockRejectedValue(new PluggyError('KEYS_REJECTED'));
+
+    await service.run(settings);
+
+    expect(entries.importEntries).not.toHaveBeenCalled();
   });
 
   it('dates every account of a complete sync like the bank itself', async () => {
