@@ -25,6 +25,13 @@ describe('CategoriesService', () => {
   beforeEach(async () => {
     repository = {
       findManyByUserId: jest.fn(),
+      findByTypeIncludingDeleted: jest.fn(),
+      findActiveById: jest.fn(),
+      create: jest.fn(),
+      restore: jest.fn(),
+      rename: jest.fn(),
+      countUsage: jest.fn(),
+      remove: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
