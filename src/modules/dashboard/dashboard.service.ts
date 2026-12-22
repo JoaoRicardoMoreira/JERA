@@ -10,7 +10,7 @@ import {
   DASHBOARD_REPOSITORY,
   DashboardRepository,
 } from './interfaces/dashboard-repository.interface';
-import { DashboardService } from './interfaces/dashboard-service.interface';
+import { DashboardOverview, DashboardService } from './interfaces/dashboard-service.interface';
 import { DashboardMapper } from './mapper/dashboard.mapper';
 
 @Injectable()
@@ -24,7 +24,25 @@ export class DashboardServiceImpl implements DashboardService {
     userId: string,
     query: DashboardQueryDto,
   ): Promise<MonthlySummaryResponseDto> {
-    const period = this.toPeriod(userId, query);
+    return (await this.loadPeriod(this.toPeriod(userId, query))).summary;
+  }
+
+  async getOverview(userId: string, query: DashboardQueryDto): Promise<DashboardOverview> {
+    const previousQuery =
+      query.month === 1
+        ? { month: 12, year: query.year - 1 }
+        : { month: query.month - 1, year: query.year };
+    const [current, previous] = await Promise.all([
+      this.loadPeriod(this.toPeriod(userId, query)),
+      this.loadPeriod(this.toPeriod(userId, previousQuery)),
+    ]);
+
+    return { ...current, previousSummary: previous.summary };
+  }
+
+  private async loadPeriod(
+    period: DashboardPeriod,
+  ): Promise<{ summary: MonthlySummaryResponseDto; charts: ChartsResponseDto }> {
     const [
       totals,
       recurrenceTotals,
@@ -48,13 +66,15 @@ export class DashboardServiceImpl implements DashboardService {
       totals.transactionCount + recurrenceTotals.recurrenceCount,
     );
 
-    return DashboardMapper.toMonthlySummary(
+    const summary = DashboardMapper.toMonthlySummary(
       period,
       projectedTotals,
       charts.goalsByCategory,
       investmentTotal,
       financialGoalContributionTotal,
     );
+
+    return { summary, charts };
   }
 
   async getCharts(userId: string, query: DashboardQueryDto): Promise<ChartsResponseDto> {

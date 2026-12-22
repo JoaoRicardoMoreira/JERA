@@ -1,6 +1,8 @@
 'use client';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, decimal } from '@/lib/api';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { api, decimal, errorMessage, today } from '@/lib/api';
+import { financeKeys } from '@/lib/query';
 import type { FinanceData, FinancialGoalCategory, TransactionType } from '@/lib/types';
 
 const empty: FinanceData = {
@@ -28,14 +30,17 @@ type Context = {
   month: number;
   year: number;
   loading: boolean;
+  /** Os dados exibidos ainda não são os do período selecionado. */
+  stale: boolean;
   error: string;
   setPeriod(m: number, y: number): void;
-  refresh(): Promise<void>;
+  refresh(): void;
   createTransaction(type: TransactionType, input: FormInput): Promise<void>;
   updateTransaction(id: string, input: FormInput): Promise<void>;
   createRecurrence(input: FormInput & { type: TransactionType; day: number }): Promise<void>;
-  remove(path: string): Promise<void>;
-  processRecurrences(): Promise<void>;
+  /** Ações sem formulário mostram a falha no topo da página e retornam se deram certo. */
+  remove(path: string): Promise<boolean>;
+  processRecurrences(): Promise<boolean>;
   upsertGoal(categoryId: string, value: number): Promise<void>;
   createFinancialGoal(input: {
     name: string;
@@ -53,7 +58,7 @@ type Context = {
     }>,
   ): Promise<void>;
   contributeToFinancialGoal(id: string, amount: number, contributedAt: string): Promise<void>;
-  payPayable(id: string): Promise<void>;
+  payPayable(id: string): Promise<boolean>;
   valuesVisible: boolean;
   toggleValues(): void;
 };
@@ -67,86 +72,66 @@ const FinanceContext = createContext<Context | null>(null);
 
 export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const now = new Date();
-  const [month, setMonth] = useState(now.getMonth() + 1);
-  const [year, setYear] = useState(now.getFullYear());
-  const [data, setData] = useState(empty);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const queryClient = useQueryClient();
+  const [period, setPeriodState] = useState({
+    month: now.getMonth() + 1,
+    year: now.getFullYear(),
+  });
+  const { month, year } = period;
+  const [saving, setSaving] = useState(false);
+  const [actionError, setActionError] = useState('');
   const [valuesVisible, setValuesVisible] = useState(true);
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    const q = `month=${month}&year=${year}`;
-    try {
-      const previous = month === 1 ? { month: 12, year: year - 1 } : { month: month - 1, year };
-      const [
-        categories,
-        history,
-        summary,
-        charts,
-        budgets,
-        recurrences,
-        financialGoals,
-        payables,
-        investment,
-        previousSummary,
-      ] = await Promise.all([
-        api<FinanceData['categories']>('/categories'),
-        api<{ items: FinanceData['transactions'] }>(`/transactions/history?${q}&limit=100`),
-        api<FinanceData['summary']>(`/dashboard/monthly-summary?${q}`),
-        api<FinanceData['charts']>(`/dashboard/charts?${q}`),
-        api<FinanceData['budgets']>(`/budgets?${q}`),
-        api<FinanceData['recurrences']>('/recurrences'),
-        api<FinanceData['financialGoals']>('/goals'),
-        api<FinanceData['payables']>(`/payables?${q}`),
-        api<NonNullable<FinanceData['investment']>>(`/investments/overview?${q}`),
-        api<FinanceData['summary']>(
-          `/dashboard/monthly-summary?month=${previous.month}&year=${previous.year}`,
-        ),
-      ]);
-      setData({
-        categories,
-        transactions: history.items,
-        summary,
-        charts,
-        budgets,
-        recurrences,
-        financialGoals,
-        payables,
-        investment,
-        previousSummary,
-      });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erro ao carregar dados.');
-    } finally {
-      setLoading(false);
-    }
-  }, [month, year]);
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-  async function mutate(work: () => Promise<unknown>) {
-    setLoading(true);
-    setError('');
-    try {
-      await work();
-      await refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erro inesperado.');
-      setLoading(false);
-      throw e;
-    }
-  }
+  const overview = useQuery({
+    queryKey: financeKeys.overview(month, year),
+    queryFn: ({ signal }) => api<FinanceData>(`/overview?month=${month}&year=${year}`, { signal }),
+    placeholderData: keepPreviousData,
+  });
+  const data = overview.data ?? empty;
+  const loading = overview.isFetching || saving;
+  const stale = overview.isPending || overview.isPlaceholderData;
+  const error = actionError || (overview.error ? errorMessage(overview.error) : '');
+
+  const refresh = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: financeKeys.all });
+  }, [queryClient]);
+
+  // Libera a tela assim que a gravação termina; os dados são atualizados em segundo plano.
+  const mutate = useCallback(
+    async (work: () => Promise<unknown>) => {
+      setSaving(true);
+      setActionError('');
+      try {
+        await work();
+        refresh();
+      } finally {
+        setSaving(false);
+      }
+    },
+    [refresh],
+  );
+  const act = useCallback(
+    async (work: () => Promise<unknown>) => {
+      try {
+        await mutate(work);
+        return true;
+      } catch (reason) {
+        setActionError(errorMessage(reason));
+        return false;
+      }
+    },
+    [mutate],
+  );
   const value = useMemo<Context>(
     () => ({
       data,
       month,
       year,
       loading,
+      stale,
       error,
       setPeriod(m, y) {
-        setMonth(m);
-        setYear(y);
+        setActionError('');
+        setPeriodState({ month: m, year: y });
       },
       refresh,
       createTransaction: (type, v) =>
@@ -157,7 +142,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
               amount: decimal(v.amount),
               categoryId: v.categoryId || undefined,
               description: v.description,
-              occurredAt: `${v.occurredAt || new Date().toISOString().slice(0, 10)}T12:00:00.000Z`,
+              occurredAt: `${v.occurredAt || today()}T12:00:00.000Z`,
             }),
           }),
         ),
@@ -169,7 +154,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
               amount: decimal(v.amount),
               categoryId: v.categoryId || null,
               description: v.description,
-              occurredAt: `${v.occurredAt || new Date().toISOString().slice(0, 10)}T12:00:00.000Z`,
+              occurredAt: `${v.occurredAt || today()}T12:00:00.000Z`,
             }),
           }),
         ),
@@ -187,9 +172,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
             }),
           }),
         ),
-      remove: (path) => mutate(() => api(path, { method: 'DELETE' })),
+      remove: (path) => act(() => api(path, { method: 'DELETE' })),
       processRecurrences: () =>
-        mutate(() =>
+        act(() =>
           api('/recurrences/process', { method: 'POST', body: JSON.stringify({ month, year }) }),
         ),
       upsertGoal: (categoryId, amount) =>
@@ -227,11 +212,11 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
             }),
           }),
         ),
-      payPayable: (id) => mutate(() => api(`/payables/${id}/pay`, { method: 'PATCH' })),
+      payPayable: (id) => act(() => api(`/payables/${id}/pay`, { method: 'PATCH' })),
       valuesVisible,
       toggleValues: () => setValuesVisible((visible) => !visible),
     }),
-    [data, month, year, loading, error, refresh, valuesVisible],
+    [data, month, year, loading, stale, error, refresh, mutate, act, valuesVisible],
   );
   return <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>;
 }

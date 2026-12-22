@@ -27,8 +27,8 @@ export interface ProcessDueRecurrenceData {
 
 export interface ProcessDueRecurrencesData {
   userId: string;
-  periodStart: Date;
-  periodEnd: Date;
+  month: number;
+  year: number;
   processedAt: Date;
   recurrences: ProcessDueRecurrenceData[];
 }
@@ -88,6 +88,15 @@ export class RecurrencesRepository implements RecurrenceRepository {
     return recurrences.map(RecurrenceMapper.toEntity);
   }
 
+  async findProcessedIds(userId: string, month: number, year: number): Promise<string[]> {
+    const executions = await this.prisma.recurrenceExecution.findMany({
+      where: { userId, month, year },
+      select: { recurrenceId: true },
+    });
+
+    return executions.map((execution) => execution.recurrenceId);
+  }
+
   async softDelete(userId: string, recurrenceId: string): Promise<boolean> {
     const result = await this.prisma.recurrence.updateMany({
       where: {
@@ -144,11 +153,7 @@ export class RecurrencesRepository implements RecurrenceRepository {
             userId: data.userId,
             status: PrismaRecurrenceStatus.ACTIVE,
             deletedAt: null,
-            OR: [
-              { lastProcessedAt: null },
-              { lastProcessedAt: { lt: data.periodStart } },
-              { lastProcessedAt: { gte: data.periodEnd } },
-            ],
+            executions: { none: { month: data.month, year: data.year } },
           },
           data: {
             lastProcessedAt: data.processedAt,
@@ -156,6 +161,24 @@ export class RecurrencesRepository implements RecurrenceRepository {
         });
 
         if (locked.count === 0) {
+          skippedCount += 1;
+          continue;
+        }
+
+        const execution = await transaction.recurrenceExecution.createMany({
+          data: [
+            {
+              userId: data.userId,
+              recurrenceId: recurrence.id,
+              month: data.month,
+              year: data.year,
+              processedAt: data.processedAt,
+            },
+          ],
+          skipDuplicates: true,
+        });
+
+        if (execution.count === 0) {
           skippedCount += 1;
           continue;
         }

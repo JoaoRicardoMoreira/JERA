@@ -1,12 +1,15 @@
 'use client';
 
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import Image from 'next/image';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { Icon } from '@/components/Icon';
+import { Modal } from '@/components/Modal';
 import { PageChrome } from '@/components/PageChrome';
 import { useFinance } from '@/components/FinanceProvider';
-import { api, date, money } from '@/lib/api';
+import { api, date, errorMessage, money } from '@/lib/api';
+import { financeKeys } from '@/lib/query';
 import type { CycleEventType, CycleOverview } from '@/lib/types';
 
 const hiddenValue = 'R$ ••••••';
@@ -31,46 +34,18 @@ function chartPoints(values: number[], min: number, range: number, totalCount = 
 
 export default function CyclePage() {
   const { month, year, valuesVisible } = useFinance();
-  const [overview, setOverview] = useState<CycleOverview | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const queryClient = useQueryClient();
+  const cycleKey = financeKeys.cycle(month, year);
+  const cycle = useQuery({
+    queryKey: cycleKey,
+    queryFn: ({ signal }) =>
+      api<CycleOverview>(`/cycles/overview?month=${month}&year=${year}`, { signal }),
+    placeholderData: keepPreviousData,
+  });
+  const overview = cycle.data;
+  const [reviewError, setReviewError] = useState('');
   const [reviewing, setReviewing] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    setSummaryOpen(false);
-    setLoading(true);
-    setError('');
-    api<CycleOverview>(`/cycles/overview?month=${month}&year=${year}`)
-      .then((result) => {
-        if (active) setOverview(result);
-      })
-      .catch((reason) => {
-        if (active)
-          setError(reason instanceof Error ? reason.message : 'Não foi possível ler este ciclo.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [month, year]);
-
-  useEffect(() => {
-    if (!summaryOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !reviewing) setSummaryOpen(false);
-    };
-    document.body.style.overflow = 'hidden';
-    document.addEventListener('keydown', closeOnEscape);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener('keydown', closeOnEscape);
-    };
-  }, [reviewing, summaryOpen]);
 
   const chart = useMemo(() => {
     const points = overview?.map.points ?? [];
@@ -115,17 +90,21 @@ export default function CyclePage() {
   }, [overview]);
 
   const showMoney = (value: string | number) => (valuesVisible ? money(value) : hiddenValue);
+  const openSummary = () => {
+    setReviewError('');
+    setSummaryOpen(true);
+  };
   const review = async () => {
     setReviewing(true);
-    setError('');
+    setReviewError('');
     try {
       const result = await api<CycleOverview>(`/cycles/review?month=${month}&year=${year}`, {
         method: 'POST',
       });
-      setOverview(result);
+      queryClient.setQueryData(cycleKey, result);
       setSummaryOpen(false);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Não foi possível concluir o ritual.');
+      setReviewError(errorMessage(reason, 'Não foi possível concluir o ritual.'));
     } finally {
       setReviewing(false);
     }
@@ -138,12 +117,12 @@ export default function CyclePage() {
         subtitle="O que já aconteceu e o que ainda está no horizonte, sem trabalho adicional."
       />
       <main className="cycle-page">
-        {error && (
+        {cycle.error && (
           <div className="error" role="alert">
-            {error}
+            {errorMessage(cycle.error, 'Não foi possível ler este ciclo.')}
           </div>
         )}
-        {loading && !overview && (
+        {cycle.isPending && (
           <div className="cycle-loading">
             <span>ᛃ</span>
             <p>Traçando a rota do ciclo...</p>
@@ -310,19 +289,12 @@ export default function CyclePage() {
                         <Icon name="check" size={16} />
                         Ritual concluído em {date(overview.closing.reviewedAt)}
                       </div>
-                      <button
-                        type="button"
-                        className="cycle-summary-link"
-                        onClick={() => setSummaryOpen(true)}
-                      >
+                      <button type="button" className="cycle-summary-link" onClick={openSummary}>
                         Rever resumo
                       </button>
                     </div>
                   ) : overview.closing.available ? (
-                    <button
-                      className="button cycle-review-button"
-                      onClick={() => setSummaryOpen(true)}
-                    >
+                    <button className="button cycle-review-button" onClick={openSummary}>
                       Concluir ritual
                     </button>
                   ) : (
@@ -337,19 +309,13 @@ export default function CyclePage() {
         )}
       </main>
       {overview && summaryOpen && (
-        <div
-          className="overlay cycle-closing-overlay"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !reviewing) setSummaryOpen(false);
-          }}
+        <Modal
+          labelledBy="cycle-closing-title"
+          overlayClassName="cycle-closing-overlay"
+          locked={reviewing}
+          onClose={() => setSummaryOpen(false)}
         >
-          <section
-            className="cycle-closing-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="cycle-closing-title"
-          >
+          <section className="cycle-closing-modal">
             <button
               type="button"
               className="close"
@@ -456,6 +422,12 @@ export default function CyclePage() {
               </article>
             </section>
 
+            {reviewError && (
+              <div className="error" role="alert">
+                {reviewError}
+              </div>
+            )}
+
             <footer className="cycle-closing-actions">
               {overview.closing.reviewedAt ? (
                 <>
@@ -486,7 +458,7 @@ export default function CyclePage() {
                     className="button cycle-closing-confirm"
                     onClick={review}
                     disabled={reviewing}
-                    autoFocus
+                    data-autofocus
                   >
                     {reviewing ? 'Guardando a memória...' : 'Confirmar fechamento'}
                   </button>
@@ -494,7 +466,7 @@ export default function CyclePage() {
               )}
             </footer>
           </section>
-        </div>
+        </Modal>
       )}
     </>
   );

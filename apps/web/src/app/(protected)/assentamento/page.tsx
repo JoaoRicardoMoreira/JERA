@@ -1,5 +1,6 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -7,7 +8,8 @@ import { useEffect, useState } from 'react';
 import { useFinance } from '@/components/FinanceProvider';
 import { PageChrome } from '@/components/PageChrome';
 import { getSettlementHotspots } from '@/components/settlement/settlementHotspots';
-import { api, money } from '@/lib/api';
+import { api, errorMessage, money } from '@/lib/api';
+import { financeKeys } from '@/lib/query';
 import type { SettlementOverview } from '@/lib/types';
 
 const hiddenValue = 'R$ ••••••';
@@ -72,29 +74,12 @@ function journeyValue(journey: SettlementOverview['journeys'][number], valuesVis
 
 export default function SettlementPage() {
   const { valuesVisible } = useFinance();
-  const [overview, setOverview] = useState<SettlementOverview | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const settlement = useQuery({
+    queryKey: financeKeys.settlement,
+    queryFn: ({ signal }) => api<SettlementOverview>('/settlement/overview', { signal }),
+  });
+  const overview = settlement.data;
   const [selectedDistrictKey, setSelectedDistrictKey] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    api<SettlementOverview>('/settlement/overview')
-      .then((response) => {
-        if (active) setOverview(response);
-      })
-      .catch((reason) => {
-        if (active) {
-          setError(reason instanceof Error ? reason.message : 'Não foi possível visitar a aldeia.');
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   useEffect(() => {
     if (!selectedDistrictKey) return;
@@ -120,7 +105,7 @@ export default function SettlementPage() {
         showPeriodControls={false}
       />
 
-      {loading && (
+      {settlement.isPending && (
         <div className="settlement-loading" aria-label="Reconstruindo seu assentamento">
           <span>ᛃ</span>
           <strong>Reconstruindo sua jornada...</strong>
@@ -128,9 +113,9 @@ export default function SettlementPage() {
         </div>
       )}
 
-      {error && (
+      {settlement.error && (
         <div className="error settlement-error" role="alert">
-          {error}
+          {errorMessage(settlement.error, 'Não foi possível visitar a aldeia.')}
         </div>
       )}
 

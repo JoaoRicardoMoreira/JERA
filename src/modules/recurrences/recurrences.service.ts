@@ -70,16 +70,19 @@ export class RecurrencesService implements RecurrenceService {
     dto: ProcessRecurrencesDto,
   ): Promise<ProcessRecurrencesResponseDto> {
     const period = this.getPeriodBounds(dto.month, dto.year);
-    const activeRecurrences = await this.recurrencesRepository.findActiveByUserId(userId);
+    const [activeRecurrences, processedIds] = await Promise.all([
+      this.recurrencesRepository.findActiveByUserId(userId),
+      this.recurrencesRepository.findProcessedIds(userId, dto.month, dto.year),
+    ]);
     const dueRecurrences = activeRecurrences
       .filter((recurrence) => this.isDueForPeriod(recurrence, period.start, period.end, dto.month))
-      .filter((recurrence) => !this.wasProcessedInPeriod(recurrence, period.start, period.end));
+      .filter((recurrence) => !processedIds.includes(recurrence.id));
 
     const processingRepository = this.recurrencesRepository as RecurrenceProcessingRepository;
     const result = await processingRepository.processDueRecurrences({
       userId,
-      periodStart: period.start,
-      periodEnd: period.end,
+      month: dto.month,
+      year: dto.year,
       processedAt: new Date(),
       recurrences: dueRecurrences.map((recurrence) => ({
         id: recurrence.id,
@@ -111,18 +114,6 @@ export class RecurrencesService implements RecurrenceService {
       start: new Date(Date.UTC(year, month - 1, 1)),
       end: new Date(Date.UTC(year, month, 1)),
     };
-  }
-
-  private wasProcessedInPeriod(
-    recurrence: RecurrenceEntity,
-    periodStart: Date,
-    periodEnd: Date,
-  ): boolean {
-    return Boolean(
-      recurrence.lastProcessedAt &&
-      recurrence.lastProcessedAt >= periodStart &&
-      recurrence.lastProcessedAt < periodEnd,
-    );
   }
 
   private isDueForPeriod(

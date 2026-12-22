@@ -5,5 +5,6 @@ import { FinancialGoalsService } from './financial-goals.service';
 @Module({
   controllers: [FinancialGoalsController],
   providers: [FinancialGoalsService],
+  exports: [FinancialGoalsService],
 })
 export class FinancialGoalsModule {}

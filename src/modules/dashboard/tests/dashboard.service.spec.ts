@@ -137,6 +137,25 @@ describe('DashboardService', () => {
     expect(response.balance).toBe('2500.00');
   });
 
+  it('returns summary, charts and previous summary reading each period once', async () => {
+    repository.getTransactionTotals.mockImplementation(async ({ month }) =>
+      month === 1
+        ? new DashboardTransactionTotalsEntity('300.00', '100.00', 2)
+        : new DashboardTransactionTotalsEntity('200.00', '50.00', 1),
+    );
+    repository.getSpendingByCategory.mockResolvedValue([
+      new DashboardCategorySpendingEntity(categoryId, 'Alimentacao', '100.00'),
+    ]);
+    repository.getGoalsByPeriod.mockResolvedValue([]);
+
+    const response = await service.getOverview(userId, { month: 1, year: 2026 });
+
+    expect(response.summary).toMatchObject({ month: 1, year: 2026, balance: '200.00' });
+    expect(response.previousSummary).toMatchObject({ month: 12, year: 2025, balance: '150.00' });
+    expect(response.charts.spendingByCategory[0].amount).toBe('100.00');
+    expect(repository.getSpendingByCategory).toHaveBeenCalledTimes(2);
+  });
+
   it('should return chart payload with spending percentages and goal progress', async () => {
     repository.getSpendingByCategory.mockResolvedValue([
       new DashboardCategorySpendingEntity(categoryId, 'Alimentacao', '780.25'),

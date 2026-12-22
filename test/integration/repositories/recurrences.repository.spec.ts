@@ -56,8 +56,8 @@ describeWithTestDatabase('RecurrencesRepository integration', () => {
     });
     const payload = {
       userId: user.id,
-      periodStart: new Date(Date.UTC(2026, 6, 1)),
-      periodEnd: new Date(Date.UTC(2026, 7, 1)),
+      month: 7,
+      year: 2026,
       processedAt: new Date(Date.UTC(2026, 6, 3)),
       recurrences: [
         {
@@ -80,10 +80,10 @@ describeWithTestDatabase('RecurrencesRepository integration', () => {
       skippedCount: 1,
     });
 
-    const transactionCount = await prisma.transaction.count({
-      where: { userId: user.id, categoryId: category.id, deletedAt: null },
+    const payableCount = await prisma.payable.count({
+      where: { userId: user.id, recurrenceId: recurrence.id, deletedAt: null },
     });
 
-    expect(transactionCount).toBe(1);
+    expect(payableCount).toBe(1);
   });
 });

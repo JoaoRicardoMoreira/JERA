@@ -1,7 +1,9 @@
 'use client';
 
 import Image from 'next/image';
-import { FormEvent, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { FormModal } from '@/components/FormModal';
+import { MoneyInput } from '@/components/MoneyInput';
 import { PageChrome } from '@/components/PageChrome';
 import { useFinance } from '@/components/FinanceProvider';
 import { api, date, decimal, money } from '@/lib/api';
@@ -24,12 +26,10 @@ const percent = (value: string | number | null | undefined, digits = 2) =>
       }).format(Number(value))}%`;
 
 export default function Page() {
-  const { month, year, valuesVisible, data: financeData, refresh } = useFinance();
+  const { month, year, valuesVisible, data: financeData, refresh, remove } = useFinance();
   const data = financeData.investment;
-  const [error, setError] = useState('');
   const [range, setRange] = useState<(typeof ranges)[number][0]>('6m');
   const [modalOpen, setModalOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
 
   const showMoney = (value: string | number) => (valuesVisible ? money(value) : hiddenValue);
 
@@ -70,38 +70,20 @@ export default function Page() {
 
   const totalYield = Number(data?.patrimonioFinal || 0) - Number(data?.totalAportado || 0);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSaving(true);
-    setError('');
-    const form = new FormData(event.currentTarget);
-
-    try {
-      await api('/investments/contributions', {
-        method: 'PUT',
-        body: JSON.stringify({
-          amount: decimal(Number(form.get('amount'))),
-          contributedAt: `${String(form.get('contributedAt'))}T12:00:00.000Z`,
-        }),
-      });
-      setModalOpen(false);
-      await refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Não foi possível registrar o aporte.');
-    } finally {
-      setSaving(false);
-    }
+  async function submit(form: FormData) {
+    await api('/investments/contributions', {
+      method: 'PUT',
+      body: JSON.stringify({
+        amount: decimal(Number(form.get('amount'))),
+        contributedAt: `${String(form.get('contributedAt'))}T12:00:00.000Z`,
+      }),
+    });
+    refresh();
   }
 
   async function removeContribution(id: string) {
     if (!window.confirm('Deseja excluir este aporte?')) return;
-    try {
-      setError('');
-      await api(`/investments/contributions/${id}`, { method: 'DELETE' });
-      await refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Não foi possível excluir o aporte.');
-    }
+    await remove(`/investments/contributions/${id}`);
   }
 
   return (
@@ -117,8 +99,6 @@ export default function Page() {
       />
 
       <section className="content investments-page">
-        {error && <div className="error">{error}</div>}
-
         <section className="investment-hero">
           <div className="investment-hero-art" aria-hidden="true">
             <Image
@@ -290,51 +270,41 @@ export default function Page() {
       </section>
 
       {modalOpen && (
-        <div className="overlay" role="presentation" onMouseDown={() => setModalOpen(false)}>
-          <form
-            className="modal investment-modal"
-            onSubmit={submit}
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <button
-              type="button"
-              className="close"
-              onClick={() => setModalOpen(false)}
-              aria-label="Fechar"
-            >
-              ×
-            </button>
-            <span className="eyebrow">Novo marco</span>
-            <h2>Registrar aporte</h2>
-            <p className="investment-modal-intro">
-              Informe apenas o valor e a data. A Selic vigente será consultada automaticamente e
-              permanecerá vinculada a este aporte.
+        <FormModal
+          eyebrow="Novo marco"
+          title="Registrar aporte"
+          className="investment-modal"
+          submitLabel="Confirmar aporte"
+          busyLabel="Consultando Selic..."
+          submitClassName="button investment-action"
+          onSubmit={submit}
+          onClose={() => setModalOpen(false)}
+        >
+          <p className="investment-modal-intro">
+            Informe apenas o valor e a data. A Selic vigente será consultada automaticamente e
+            permanecerá vinculada a este aporte.
+          </p>
+          <label>
+            Valor do aporte
+            <MoneyInput name="amount" autoFocus />
+          </label>
+          <label>
+            Data do aporte
+            <input
+              name="contributedAt"
+              type="date"
+              defaultValue={`${year}-${String(month).padStart(2, '0')}-01`}
+              required
+            />
+          </label>
+          <div className="selic-note">
+            <span>ᛉ</span>
+            <p>
+              <strong>Taxa protegida no tempo</strong>
+              Em fins de semana e feriados, usamos a última Selic oficial disponível.
             </p>
-            <label>
-              Valor do aporte
-              <input name="amount" type="number" min="0.01" step=".01" required autoFocus />
-            </label>
-            <label>
-              Data do aporte
-              <input
-                name="contributedAt"
-                type="date"
-                defaultValue={`${year}-${String(month).padStart(2, '0')}-01`}
-                required
-              />
-            </label>
-            <div className="selic-note">
-              <span>ᛉ</span>
-              <p>
-                <strong>Taxa protegida no tempo</strong>
-                Em fins de semana e feriados, usamos a última Selic oficial disponível.
-              </p>
-            </div>
-            <button className="button investment-action" disabled={saving}>
-              {saving ? 'Consultando Selic...' : 'Confirmar aporte'}
-            </button>
-          </form>
-        </div>
+          </div>
+        </FormModal>
       )}
     </>
   );

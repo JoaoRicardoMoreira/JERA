@@ -20,6 +20,7 @@ import { FinancialGoalsModule } from './modules/financial-goals/financial-goals.
 import { HealthModule } from './modules/health/health.module';
 import { ImportExportModule } from './modules/import-export/import-export.module';
 import { InvestmentsModule } from './modules/investments/investments.module';
+import { OverviewModule } from './modules/overview/overview.module';
 import { PayablesModule } from './modules/payables/payables.module';
 import { RecurrencesModule } from './modules/recurrences/recurrences.module';
 import { SettlementModule } from './modules/settlement/settlement.module';
@@ -58,6 +59,7 @@ import { UsersModule } from './modules/users/users.module';
     RecurrencesModule,
     DashboardModule,
     InvestmentsModule,
+    OverviewModule,
     PayablesModule,
     SettlementModule,
     ImportExportModule,
