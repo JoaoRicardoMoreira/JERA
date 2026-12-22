@@ -1,0 +1,174 @@
+import { Injectable, Logger } from '@nestjs/common';
+
+import { saoPauloDay, saoPauloDayStart } from '../../common/utils/sao-paulo-date.util';
+import { BankSyncRepository, ConnectionErrorCode } from './bank-sync.repository';
+import { BankSyncSettings } from './bank-sync.settings';
+import { PluggyClient, PluggyError, PluggySession } from './pluggy/pluggy.client';
+import { toAccountData, toMovementData } from './pluggy/pluggy.mapper';
+import { PluggyAccount, PluggyItem } from './pluggy/pluggy.types';
+
+const WINDOW_DAYS = 60;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WAITING_FOR_USER = ['LOGIN_ERROR', 'WAITING_USER_INPUT', 'WAITING_USER_ACTION'];
+
+@Injectable()
+export class BankSyncService {
+  private readonly logger = new Logger(BankSyncService.name);
+
+  constructor(
+    private readonly client: PluggyClient,
+    private readonly repository: BankSyncRepository,
+  ) {}
+
+  /** Responde logo; a busca continua em segundo plano. */
+  async start(settings: BankSyncSettings): Promise<{ started: boolean }> {
+    const started = await this.repository.claim(settings.userId, new Date());
+
+    if (started) {
+      void this.run(settings);
+    }
+
+    return { started };
+  }
+
+  /** A busca em si, com a trava já obtida. Nunca rejeita: o resultado fica no banco. */
+  async run(settings: BankSyncSettings): Promise<void> {
+    let errorCode: PluggyError['code'] | null = null;
+
+    try {
+      const session = await this.client.authenticate(settings);
+
+      for (const itemId of settings.itemIds) {
+        await this.syncConnection(session, settings.userId, itemId);
+      }
+    } catch (error) {
+      errorCode = this.report('Busca bancaria interrompida', error);
+    }
+
+    try {
+      await this.repository.release(settings.userId, errorCode);
+    } catch (error) {
+      this.report('Falha ao liberar a busca bancaria', error);
+    }
+  }
+
+  private async syncConnection(
+    session: PluggySession,
+    userId: string,
+    itemId: string,
+  ): Promise<void> {
+    let item: PluggyItem;
+    let accounts: PluggyAccount[];
+
+    try {
+      item = await session.getItem(itemId);
+      const problem = findProblem(item);
+
+      if (problem) {
+        this.logger.warn(`Banco nao atualizado: ${problem}.`);
+        await this.repository.saveConnection(userId, itemId, { errorCode: problem });
+        return;
+      }
+
+      accounts = await session.getAccounts(itemId);
+    } catch (error) {
+      const errorCode = toConnectionError(this.report('Falha ao consultar um banco', error));
+      await this.repository.saveConnection(userId, itemId, { errorCode });
+      return;
+    }
+
+    const connection = await this.repository.saveConnection(userId, itemId, { errorCode: null });
+    let failed = false;
+
+    for (const account of accounts) {
+      try {
+        await this.syncAccount(session, connection.id, account);
+      } catch (error) {
+        this.report('Falha ao atualizar uma conta', error);
+        failed = true;
+      }
+    }
+
+    await this.repository.saveConnection(
+      userId,
+      itemId,
+      failed
+        ? { errorCode: 'UNAVAILABLE' }
+        : {
+            errorCode: null,
+            dataUpdatedAt: item.lastUpdatedAt ? new Date(item.lastUpdatedAt) : undefined,
+            syncedAt: new Date(),
+          },
+    );
+  }
+
+  private async syncAccount(
+    session: PluggySession,
+    connectionId: string,
+    account: PluggyAccount,
+  ): Promise<void> {
+    const now = new Date();
+    const previous = await this.repository.findAccountSync(account.id);
+    const from = firstDay(now, previous?.lastSyncedAt ?? null);
+    const transactions = await session.getTransactions(account.id, from);
+    const { created, updated, removed } = await this.repository.saveAccount(
+      connectionId,
+      toAccountData(account),
+      transactions.map((transaction) => toMovementData(transaction, account)),
+      saoPauloDayStart(from),
+      now,
+    );
+
+    this.logger.log(
+      `Conta atualizada: ${transactions.length} lidos, ${created} novos, ${updated} alterados, ${removed} removidos.`,
+    );
+  }
+
+  /** Registra só o código ou o nome do erro: a mensagem pode trazer dados do extrato. */
+  private report(context: string, error: unknown): PluggyError['code'] {
+    if (error instanceof PluggyError) {
+      this.logger.warn(`${context}: ${error.code}.`);
+      return error.code;
+    }
+
+    this.logger.error(`${context}: ${error instanceof Error ? error.name : 'erro desconhecido'}.`);
+    return 'UNAVAILABLE';
+  }
+}
+
+function findProblem(item: PluggyItem): ConnectionErrorCode | null {
+  if (item.status === 'UPDATED') {
+    return null;
+  }
+
+  if (item.status === 'UPDATING') {
+    return 'UPDATING';
+  }
+
+  return WAITING_FOR_USER.includes(item.status) ||
+    item.executionStatus?.startsWith('USER_AUTHORIZATION')
+    ? 'NEEDS_AUTHORIZATION'
+    : 'UNAVAILABLE';
+}
+
+function toConnectionError(code: PluggyError['code']): ConnectionErrorCode {
+  return code === 'ITEM_NOT_FOUND' ? code : 'UNAVAILABLE';
+}
+
+/**
+ * Doze meses na primeira vez. Depois, 60 dias antes da última busca, e não de hoje: assim, uma pausa
+ * longa não deixa um buraco no extrato.
+ */
+function firstDay(now: Date, lastSyncedAt: Date | null): string {
+  const today = saoPauloDay(now);
+  const yearAgo = `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`;
+  const oldest = new Date(`${yearAgo}T00:00:00.000Z`).toISOString().slice(0, 10);
+
+  if (!lastSyncedAt) {
+    return oldest;
+  }
+
+  const recent = saoPauloDay(new Date(lastSyncedAt.getTime() - WINDOW_DAYS * DAY_MS));
+
+  return recent > oldest ? recent : oldest;
+}
