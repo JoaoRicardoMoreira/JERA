@@ -59,7 +59,8 @@ export interface TransactionGroup {
   total: string;
   items: Transaction[];
 }
-export type BankProblem = 'NEEDS_AUTHORIZATION' | 'ITEM_NOT_FOUND' | 'UPDATING' | 'UNAVAILABLE';
+export type BankProblem =
+  'NEEDS_AUTHORIZATION' | 'ITEM_NOT_FOUND' | 'UPDATING' | 'PARTIAL' | 'UNAVAILABLE';
 export interface BankAccount {
   id: string;
   type: 'BANK' | 'CREDIT';
@@ -71,7 +72,8 @@ export interface BankAccount {
   availableLimit: string | null;
   dueDate: string | null;
   dataUpdatedAt: string | null;
-  problem: BankProblem | null;
+  /** `MISSING`: a conta não veio na última busca completa do banco. */
+  problem: BankProblem | 'MISSING' | null;
 }
 export interface BankStatus {
   syncing: boolean;

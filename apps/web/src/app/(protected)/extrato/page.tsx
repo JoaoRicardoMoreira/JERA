@@ -121,6 +121,12 @@ function AccountCard({
       )}
       {account.availableLimit && <span>{showMoney(account.availableLimit)} de limite livre</span>}
       {account.dueDate && <span>Vencimento em {date(account.dueDate)}</span>}
+      {account.problem === 'MISSING' && (
+        <em>
+          Não veio na última busca.
+          {account.dataUpdatedAt && ` Dados de ${moment.format(new Date(account.dataUpdatedAt))}.`}
+        </em>
+      )}
     </button>
   );
 }

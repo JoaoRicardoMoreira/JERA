@@ -20,6 +20,8 @@ function problemText(code: BankProblem, accountNames: string[]): ReactNode {
       );
     case 'ITEM_NOT_FOUND':
       return 'Um banco configurado não foi encontrado na Pluggy. Confira o código em PLUGGY_ITEM_IDS.';
+    case 'PARTIAL':
+      return `O banco não entregou todos os dados de ${accounts}. Podem faltar movimentos.`;
     default:
       return `Não foi possível atualizar ${accounts} agora. Mostrando os dados anteriores.`;
   }
@@ -29,7 +31,7 @@ function keysText({ keys, keysExpireOn }: BankStatus): string | null {
   if (keys === 'OK') return null;
   return keys === 'EXPIRING' && keysExpireOn
     ? `A chave da Pluggy vence em ${date(keysExpireOn)}. Gere uma nova e atualize no Render.`
-    : 'A chave da Pluggy venceu ou foi recusada. Gere uma nova e atualize no Render.';
+    : 'A chave da Pluggy venceu ou foi recusada. Gere uma nova, atualize no Render e toque em Atualizar.';
 }
 
 export function BankWarnings({ status }: { status: BankStatus }) {

@@ -1223,6 +1223,10 @@ td b {
   color: white;
   overflow-wrap: anywhere;
 }
+.bank-account em {
+  color: #fcd34d;
+  font-style: normal;
+}
 .bank-account[aria-pressed='true'] {
   border-color: var(--income);
 }
