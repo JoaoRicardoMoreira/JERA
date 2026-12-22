@@ -88,6 +88,16 @@ enum SettlementJourneyUnit {
   COUNT
 }
 
+enum BankAccountType {
+  BANK
+  CREDIT
+}
+
+enum BankMovementStatus {
+  PENDING
+  POSTED
+}
+
 model User {
   id           String    @id @default(uuid()) @db.Uuid
   name         String    @db.VarChar(120)
@@ -121,6 +131,8 @@ model User {
   settlementSnapshots        SettlementMonthlySnapshot[]
   settlementJourneys         SettlementJourney[]
   financialCycleReviews      FinancialCycleReview[]
+  bankSync                   BankSync?
+  bankConnections            BankConnection[]
 
   @@map("users")
 }
@@ -435,4 +447,85 @@ model FinancialCycleReview {
   @@unique([userId, year, month], map: "uq_financial_cycle_reviews_user_period")
   @@index([userId, year, month], map: "idx_financial_cycle_reviews_user_period")
   @@map("financial_cycle_reviews")
+}
+
+/// Andamento da busca bancária do usuário; `runningSince` é a trava que impede duas ao mesmo tempo.
+model BankSync {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @unique(map: "uq_bank_syncs_user") @map("user_id") @db.Uuid
+  runningSince  DateTime? @map("running_since")
+  lastAttemptAt DateTime? @map("last_attempt_at")
+  errorCode     String?   @map("error_code") @db.VarChar(40)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("bank_syncs")
+}
+
+model BankConnection {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  itemId        String    @unique(map: "uq_bank_connections_item") @map("item_id") @db.VarChar(64)
+  errorCode     String?   @map("error_code") @db.VarChar(40)
+  dataUpdatedAt DateTime? @map("data_updated_at")
+  lastSyncedAt  DateTime? @map("last_synced_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accounts BankAccount[]
+
+  @@index([userId], map: "idx_bank_connections_user")
+  @@map("bank_connections")
+}
+
+model BankAccount {
+  id              String          @id @default(uuid()) @db.Uuid
+  connectionId    String          @map("connection_id") @db.Uuid
+  pluggyId        String          @unique(map: "uq_bank_accounts_pluggy") @map("pluggy_id") @db.VarChar(64)
+  type            BankAccountType
+  name            String          @db.VarChar(120)
+  balance         Decimal         @db.Decimal(14, 2)
+  reservedBalance Decimal         @default(0) @map("reserved_balance") @db.Decimal(14, 2)
+  creditLimit     Decimal?        @map("credit_limit") @db.Decimal(14, 2)
+  availableLimit  Decimal?        @map("available_limit") @db.Decimal(14, 2)
+  dueDate         DateTime?       @map("due_date")
+  lastSyncedAt    DateTime?       @map("last_synced_at")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  connection BankConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  movements  BankMovement[]
+
+  @@index([connectionId], map: "idx_bank_accounts_connection")
+  @@map("bank_accounts")
+}
+
+/// Movimento do extrato. `amount` é negativo quando o dinheiro sai, em conta e em cartão.
+model BankMovement {
+  id                String             @id @default(uuid()) @db.Uuid
+  accountId         String             @map("account_id") @db.Uuid
+  pluggyId          String             @map("pluggy_id") @db.VarChar(64)
+  occurredAt        DateTime           @map("occurred_at")
+  description       String             @db.VarChar(255)
+  amount            Decimal            @db.Decimal(14, 2)
+  status            BankMovementStatus
+  operationType     String?            @map("operation_type") @db.VarChar(60)
+  pluggyCategory    String?            @map("pluggy_category") @db.VarChar(80)
+  isOwnTransfer     Boolean            @default(false) @map("is_own_transfer")
+  installmentNumber Int?               @map("installment_number")
+  totalInstallments Int?               @map("total_installments")
+  purchasedAt       DateTime?          @map("purchased_at")
+  missingSince      DateTime?          @map("missing_since")
+  removedAt         DateTime?          @map("removed_at")
+  createdAt         DateTime           @default(now()) @map("created_at")
+  updatedAt         DateTime           @updatedAt @map("updated_at")
+
+  account BankAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, pluggyId], map: "uq_bank_movements_account_pluggy")
+  @@index([accountId, occurredAt], map: "idx_bank_movements_account_occurred_at")
+  @@map("bank_movements")
 }

@@ -36,4 +36,14 @@ export const envValidationSchema = Joi.object({
   SWAGGER_PATH: Joi.string()
     .pattern(/^\/[a-z0-9-/]+$/)
     .required(),
+
+  // Importação bancária: opcional; sem elas, a função fica desligada.
+  PLUGGY_CLIENT_ID: Joi.string().allow('').optional(),
+  PLUGGY_CLIENT_SECRET: Joi.string().allow('').optional(),
+  PLUGGY_ITEM_IDS: Joi.string().allow('').optional(),
+  PLUGGY_SECRET_CREATED_ON: Joi.string()
+    .pattern(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/)
+    .allow('')
+    .optional(),
+  BANK_SYNC_USER_ID: Joi.string().uuid().allow('').optional(),
 });
