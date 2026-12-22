@@ -158,6 +158,7 @@ function MonthTotals({
 const ignoredReasons: Record<string, string> = {
   CARD_PAYMENT: 'fatura',
   OWN_TRANSFER: 'entre suas contas',
+  INVESTMENT: 'investimento',
   REFUND: 'estorno',
   LEARNED: 'regra sua',
 };

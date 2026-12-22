@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import { PluggyAccount, PluggyItem, PluggyTransaction } from './pluggy.types';
+import { PluggyAccount, PluggyInvestment, PluggyItem, PluggyTransaction } from './pluggy.types';
 
 const API_URL = 'https://api.pluggy.ai';
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -18,6 +18,7 @@ export class PluggyError extends Error {
 export interface PluggySession {
   getItem(itemId: string): Promise<PluggyItem>;
   getAccounts(itemId: string): Promise<PluggyAccount[]>;
+  getInvestments(itemId: string): Promise<PluggyInvestment[]>;
   /** Tudo a partir de `dateFrom` (AAAA-MM-DD), inclusive o que tem data futura. */
   getTransactions(accountId: string, dateFrom: string): Promise<PluggyTransaction[]>;
 }
@@ -55,6 +56,23 @@ export class PluggyClient {
       getAccounts: async (itemId) => {
         const query = new URLSearchParams({ itemId });
         return (await get<{ results: PluggyAccount[] }>(`/accounts?${query}`)).results;
+      },
+      getInvestments: async (itemId) => {
+        const investments: PluggyInvestment[] = [];
+        let page = 1;
+        let totalPages = 1;
+
+        while (page <= totalPages) {
+          const query = new URLSearchParams({ itemId, page: String(page) });
+          const body = await get<{ results: PluggyInvestment[]; totalPages?: number }>(
+            `/investments?${query}`,
+          );
+          investments.push(...body.results);
+          totalPages = body.totalPages ?? 1;
+          page += 1;
+        }
+
+        return investments;
       },
       getTransactions: async (accountId, dateFrom) => {
         const transactions: PluggyTransaction[] = [];

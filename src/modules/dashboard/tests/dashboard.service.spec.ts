@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 
+import { ContributionsService } from '../../contributions/contributions.service';
 import {
   DashboardCategorySpendingEntity,
   DashboardGoalEntity,
@@ -15,6 +16,7 @@ import { DashboardServiceImpl } from '../dashboard.service';
 describe('DashboardService', () => {
   let service: DashboardServiceImpl;
   let repository: jest.Mocked<DashboardRepository>;
+  const contributions = { getTotals: jest.fn() };
 
   const userId = '2e3c3c78-26dc-4a97-8c6c-cc3b8f4e8f4c';
   const query = { month: 7, year: 2026 };
@@ -24,8 +26,6 @@ describe('DashboardService', () => {
     repository = {
       getTransactionTotals: jest.fn(),
       getPendingRecurrenceTotals: jest.fn(),
-      getInvestmentContributionTotal: jest.fn(),
-      getFinancialGoalContributionTotal: jest.fn(),
       getSpendingByCategory: jest.fn(),
       getGoalsByPeriod: jest.fn(),
     };
@@ -37,6 +37,7 @@ describe('DashboardService', () => {
           provide: DASHBOARD_REPOSITORY,
           useValue: repository,
         },
+        { provide: ContributionsService, useValue: contributions },
       ],
     }).compile();
 
@@ -44,8 +45,7 @@ describe('DashboardService', () => {
     repository.getPendingRecurrenceTotals.mockResolvedValue(
       new DashboardRecurrenceTotalsEntity('0.00', '0.00', 0),
     );
-    repository.getInvestmentContributionTotal.mockResolvedValue('0.00');
-    repository.getFinancialGoalContributionTotal.mockResolvedValue('0.00');
+    contributions.getTotals.mockResolvedValue({ investment: '0.00', goal: '0.00' });
   });
 
   it('includes unprocessed recurrences in the monthly projected balance', async () => {
@@ -113,7 +113,7 @@ describe('DashboardService', () => {
     repository.getPendingRecurrenceTotals.mockResolvedValue(
       new DashboardRecurrenceTotalsEntity('0.00', '0.00', 0),
     );
-    repository.getInvestmentContributionTotal.mockResolvedValue('2000.00');
+    contributions.getTotals.mockResolvedValue({ investment: '2000.00', goal: '0.00' });
     repository.getSpendingByCategory.mockResolvedValue([]);
     repository.getGoalsByPeriod.mockResolvedValue([]);
 
@@ -127,7 +127,7 @@ describe('DashboardService', () => {
     repository.getTransactionTotals.mockResolvedValue(
       new DashboardTransactionTotalsEntity('5000.00', '2000.00', 2),
     );
-    repository.getFinancialGoalContributionTotal.mockResolvedValue('500.00');
+    contributions.getTotals.mockResolvedValue({ investment: '0.00', goal: '500.00' });
     repository.getSpendingByCategory.mockResolvedValue([]);
     repository.getGoalsByPeriod.mockResolvedValue([]);
 

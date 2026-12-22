@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 
 import { PrismaModule } from '../../database/prisma.module';
+import { BankSyncModule } from '../bank-sync/bank-sync.module';
+import { ContributionsModule } from '../contributions/contributions.module';
 import { INVESTMENTS_REPOSITORY } from './interfaces/investment-repository.interface';
 import { INVESTMENTS_SERVICE } from './interfaces/investment-service.interface';
 import { SELIC_RATE_PROVIDER } from './interfaces/selic-rate-provider.interface';
@@ -11,7 +13,7 @@ import { BcbSelicRateProvider } from './providers/bcb-selic-rate.provider';
 import { InvestmentValidator } from './validators/investment.validator';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, BankSyncModule, ContributionsModule],
   controllers: [InvestmentsController],
   providers: [
     InvestmentValidator,

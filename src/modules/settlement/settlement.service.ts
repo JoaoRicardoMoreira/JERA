@@ -11,6 +11,9 @@ import {
 } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
+import { BankInvestmentsReader } from '../bank-sync/investments/bank-investments.reader';
+import { investedAt, totalAt } from '../bank-sync/investments/bank-values';
+import { ContributionsService, sumContributions } from '../contributions/contributions.service';
 import { DashboardServiceImpl } from '../dashboard/dashboard.service';
 import { SettlementOverviewDto } from './dto/settlement-overview.dto';
 import {
@@ -78,6 +81,8 @@ export class SettlementService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly dashboardService: DashboardServiceImpl,
+    private readonly contributionsService: ContributionsService,
+    private readonly bankInvestments: BankInvestmentsReader,
   ) {}
 
   async getOverview(userId: string): Promise<SettlementOverviewDto> {
@@ -183,53 +188,68 @@ export class SettlementService {
   }
 
   private async loadHistory(userId: string) {
-    const [transactions, investmentContributions, financialGoals, budgets, payables, recurrences] =
-      await Promise.all([
-        this.prisma.transaction.findMany({
-          where: { userId, deletedAt: null },
-          select: {
-            amount: true,
-            type: true,
-            categoryId: true,
-            occurredAt: true,
+    const [
+      transactions,
+      investmentContributions,
+      financialGoals,
+      budgets,
+      payables,
+      recurrences,
+      contributions,
+      positions,
+      config,
+    ] = await Promise.all([
+      this.prisma.transaction.findMany({
+        where: { userId, deletedAt: null },
+        select: {
+          amount: true,
+          type: true,
+          categoryId: true,
+          occurredAt: true,
+        },
+        orderBy: { occurredAt: 'asc' },
+      }),
+      this.prisma.investmentContribution.findMany({
+        where: { userId, deletedAt: null },
+        orderBy: { contributedAt: 'asc' },
+      }),
+      this.prisma.financialGoal.findMany({
+        where: {
+          userId,
+          deletedAt: null,
+          status: { not: FinancialGoalStatus.CANCELLED },
+        },
+        include: {
+          contributions: {
+            where: { deletedAt: null },
+            orderBy: { contributedAt: 'asc' },
           },
-          orderBy: { occurredAt: 'asc' },
-        }),
-        this.prisma.investmentContribution.findMany({
-          where: { userId, deletedAt: null },
-          orderBy: { contributedAt: 'asc' },
-        }),
-        this.prisma.financialGoal.findMany({
-          where: {
-            userId,
-            deletedAt: null,
-            status: { not: FinancialGoalStatus.CANCELLED },
-          },
-          include: {
-            contributions: {
-              where: { deletedAt: null },
-              orderBy: { contributedAt: 'asc' },
-            },
-          },
-          orderBy: { createdAt: 'asc' },
-        }),
-        this.prisma.goal.findMany({
-          where: { userId, deletedAt: null },
-          orderBy: [{ year: 'asc' }, { month: 'asc' }],
-        }),
-        this.prisma.payable.findMany({
-          where: {
-            userId,
-            deletedAt: null,
-            status: { not: PayableStatus.CANCELLED },
-          },
-          orderBy: { dueDate: 'asc' },
-        }),
-        this.prisma.recurrence.findMany({
-          where: { userId, deletedAt: null },
-          orderBy: { startDate: 'asc' },
-        }),
-      ]);
+        },
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.prisma.goal.findMany({
+        where: { userId, deletedAt: null },
+        orderBy: [{ year: 'asc' }, { month: 'asc' }],
+      }),
+      this.prisma.payable.findMany({
+        where: {
+          userId,
+          deletedAt: null,
+          status: { not: PayableStatus.CANCELLED },
+        },
+        orderBy: { dueDate: 'asc' },
+      }),
+      this.prisma.recurrence.findMany({
+        where: { userId, deletedAt: null },
+        orderBy: { startDate: 'asc' },
+      }),
+      this.contributionsService.list(userId),
+      this.bankInvestments.findPositions(userId),
+      this.prisma.investmentConfig.findUnique({
+        where: { userId },
+        select: { includeManual: true },
+      }),
+    ]);
 
     return {
       transactions,
@@ -238,6 +258,9 @@ export class SettlementService {
       budgets,
       payables,
       recurrences,
+      contributions,
+      positions,
+      includeManual: config?.includeManual ?? false,
     };
   }
 
@@ -281,24 +304,18 @@ export class SettlementService {
           .filter((item) => item.type === TransactionType.EXPENSE)
           .map((item) => item.amount),
       );
-      const investmentContribution = this.sum(
-        history.investmentContributions
-          .filter((item) => item.contributedAt >= start && item.contributedAt < end)
-          .map((item) => item.amount),
-      );
-      const goalContributions = history.financialGoals.flatMap((goal) =>
-        goal.contributions
-          .filter((item) => item.contributedAt >= start && item.contributedAt < end)
-          .map((item) => ({ ...item, category: goal.category })),
-      );
-      const goalContribution = this.sum(goalContributions.map((item) => item.amount));
+      const contributions = this.contributionsIn(history, period);
+      const investmentContribution = this.total(contributions.investments);
+      const goalContribution = this.total(contributions.goals);
       const totalIncome = isCurrent ? Number(projectedCurrent.totalIncome) : transactionIncome;
       const totalExpense = isCurrent ? Number(projectedCurrent.totalExpense) : transactionExpense;
       const availableBalance = isCurrent
         ? Number(projectedCurrent.balance)
         : totalIncome - totalExpense - investmentContribution - goalContribution;
-      const investmentValue = this.investmentValueAt(history, new Date(end.getTime() - 1));
-      const goalReserveValue = this.goalReserveAt(history, end);
+      const investmentValue = this.investmentValueAt(history, period);
+      const goalReserveValue = this.sum(
+        history.financialGoals.map((goal) => this.goalValueAt(history, goal, period)),
+      );
       const totalPatrimony = availableBalance + investmentValue + goalReserveValue;
       const previous = computed.at(-1);
       const previousPatrimony = previous ? Number(previous.totalPatrimony) : null;
@@ -324,7 +341,12 @@ export class SettlementService {
           Boolean(item.paidAt) &&
           (item.paidAt as Date).getTime() <= this.endOfDay(item.dueDate).getTime(),
       );
-      const emergencyReserveValue = this.emergencyReserveAt(history, end);
+      const emergencyGoals = history.financialGoals.filter(
+        (goal) => goal.category === FinancialGoalCategory.EMERGENCY_RESERVE,
+      );
+      const emergencyReserveValue = this.sum(
+        emergencyGoals.map((goal) => this.goalValueAt(history, goal, period)),
+      );
       const completedGoals = history.financialGoals.filter(
         (goal) =>
           goal.status === FinancialGoalStatus.COMPLETED &&
@@ -349,10 +371,10 @@ export class SettlementService {
         onTimePayableCount: onTimePayables.length,
         investmentContribution,
         goalContribution,
-        emergencyContribution: this.sum(
-          goalContributions
-            .filter((item) => item.category === FinancialGoalCategory.EMERGENCY_RESERVE)
-            .map((item) => item.amount),
+        emergencyContribution: this.total(
+          contributions.goals.filter(({ goal }) =>
+            emergencyGoals.some((item) => item.id === goal?.id),
+          ),
         ),
         emergencyReserveValue,
         investmentValue,
@@ -470,7 +492,7 @@ export class SettlementService {
     const activeGoal = history.financialGoals.find(
       (goal) =>
         goal.status === FinancialGoalStatus.ACTIVE &&
-        Number(goal.currentAmount) < Number(goal.targetAmount),
+        this.goalValueAt(history, goal, period) < Number(goal.targetAmount),
     );
 
     if (!existing.length) {
@@ -523,7 +545,8 @@ export class SettlementService {
         isPrimary: false,
       });
       if (activeGoal) {
-        const remaining = Number(activeGoal.targetAmount) - Number(activeGoal.currentAmount);
+        const remaining =
+          Number(activeGoal.targetAmount) - this.goalValueAt(history, activeGoal, period);
         definitions.push({
           userId,
           month: period.month,
@@ -560,22 +583,9 @@ export class SettlementService {
       });
     }
 
-    const currentInvestment = this.sum(
-      history.investmentContributions
-        .filter((item) => item.month === period.month && item.year === period.year)
-        .map((item) => item.amount),
-    );
-    const currentGoalContribution = this.sum(
-      history.financialGoals.flatMap((goal) =>
-        goal.contributions
-          .filter(
-            (item) =>
-              item.contributedAt.getUTCMonth() + 1 === period.month &&
-              item.contributedAt.getUTCFullYear() === period.year,
-          )
-          .map((item) => item.amount),
-      ),
-    );
+    const contributions = this.contributionsIn(history, period);
+    const currentInvestment = this.total(contributions.investments);
+    const currentGoalContribution = this.total(contributions.goals);
     const journeys = await this.prisma.settlementJourney.findMany({
       where: { userId, year: period.year, month: period.month },
       orderBy: { slot: 'asc' },
@@ -685,8 +695,25 @@ export class SettlementService {
     return result;
   }
 
-  private investmentValueAt(history: FinancialHistory, date: Date): number {
-    return history.investmentContributions
+  /** Aportes do mês, já descontados os resgates. Metas excluídas ou canceladas ficam de fora. */
+  private contributionsIn(history: FinancialHistory, period: Period) {
+    const [start, end] = [this.periodStart(period), this.periodEnd(period)];
+    const goalIds = new Set(history.financialGoals.map(({ id }) => id));
+    const inPeriod = history.contributions.filter(({ date }) => date >= start && date < end);
+
+    return {
+      investments: inPeriod.filter(({ goal }) => !goal),
+      goals: inPeriod.filter(({ goal }) => goal && goalIds.has(goal.id)),
+    };
+  }
+
+  private total(contributions: FinancialHistory['contributions']): number {
+    return sumContributions(contributions).toNumber();
+  }
+
+  private investmentValueAt(history: FinancialHistory, period: Period): number {
+    const date = new Date(this.periodEnd(period).getTime() - 1);
+    const typed = history.investmentContributions
       .filter((item) => item.contributedAt <= date)
       .reduce((total, contribution) => {
         const months = this.fullMonthsBetween(contribution.contributedAt, date);
@@ -694,36 +721,38 @@ export class SettlementService {
         const monthlyRate = Math.pow(1 + annualRate, 1 / 12) - 1;
         return total + Number(contribution.amount) * Math.pow(1 + monthlyRate, months);
       }, 0);
+
+    return investedAt(
+      history.positions,
+      period,
+      new Prisma.Decimal(typed),
+      history.includeManual,
+    ).toNumber();
   }
 
-  private goalReserveAt(history: FinancialHistory, periodEnd: Date): number {
-    return history.financialGoals.reduce((total, goal) => {
-      if (goal.createdAt >= periodEnd) return total;
-      const allContributions = this.sum(goal.contributions.map((item) => item.amount));
-      const openingValue = Math.max(0, Number(goal.currentAmount) - allContributions);
-      const contributionsAtDate = this.sum(
-        goal.contributions
-          .filter((item) => item.contributedAt < periodEnd)
-          .map((item) => item.amount),
-      );
-      return total + openingValue + contributionsAtDate;
-    }, 0);
-  }
+  /** O saldo do banco, quando a meta segue algum investimento; senão, o valor digitado. */
+  private goalValueAt(
+    history: FinancialHistory,
+    goal: FinancialHistory['financialGoals'][number],
+    period: Period,
+  ): number {
+    const periodEnd = this.periodEnd(period);
+    const bank = totalAt(
+      history.positions.filter(({ goalId }) => goalId === goal.id),
+      period,
+    );
 
-  private emergencyReserveAt(history: FinancialHistory, periodEnd: Date): number {
-    return history.financialGoals
-      .filter((goal) => goal.category === FinancialGoalCategory.EMERGENCY_RESERVE)
-      .reduce((total, goal) => {
-        if (goal.createdAt >= periodEnd) return total;
-        const allContributions = this.sum(goal.contributions.map((item) => item.amount));
-        const openingValue = Math.max(0, Number(goal.currentAmount) - allContributions);
-        const contributionsAtDate = this.sum(
-          goal.contributions
-            .filter((item) => item.contributedAt < periodEnd)
-            .map((item) => item.amount),
-        );
-        return total + openingValue + contributionsAtDate;
-      }, 0);
+    if (bank) return bank.toNumber();
+    if (goal.createdAt >= periodEnd) return 0;
+
+    const allContributions = this.sum(goal.contributions.map((item) => item.amount));
+    const openingValue = Math.max(0, Number(goal.currentAmount) - allContributions);
+    const contributionsAtDate = this.sum(
+      goal.contributions
+        .filter((item) => item.contributedAt < periodEnd)
+        .map((item) => item.amount),
+    );
+    return openingValue + contributionsAtDate;
   }
 
   private fullMonthsBetween(start: Date, end: Date): number {

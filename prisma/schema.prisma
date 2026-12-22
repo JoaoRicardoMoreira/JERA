@@ -159,6 +159,8 @@ model InvestmentConfig {
   id                 String    @id @default(uuid()) @db.Uuid
   userId             String    @unique @map("user_id") @db.Uuid
   monthlyRatePercent Decimal   @default(0) @map("monthly_rate_percent") @db.Decimal(8, 4)
+  /// Soma os aportes digitados aos investimentos que vêm do banco.
+  includeManual      Boolean   @default(false) @map("include_manual")
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
   deletedAt          DateTime? @map("deleted_at")
@@ -287,8 +289,9 @@ model FinancialGoal {
   updatedAt     DateTime              @updatedAt @map("updated_at")
   deletedAt     DateTime?             @map("deleted_at")
 
-  user          User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  contributions FinancialGoalContribution[]
+  user            User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contributions   FinancialGoalContribution[]
+  bankInvestments BankInvestment[]
 
   @@index([userId, status], map: "idx_financial_goals_user_status")
   @@map("financial_goals")
@@ -404,30 +407,30 @@ model SettlementProfile {
 }
 
 model SettlementMonthlySnapshot {
-  id                   String               @id @default(uuid()) @db.Uuid
-  userId               String               @map("user_id") @db.Uuid
-  month                Int
-  year                 Int
-  totalIncome          Decimal              @map("total_income") @db.Decimal(14, 2)
-  totalExpense         Decimal              @map("total_expense") @db.Decimal(14, 2)
-  availableBalance     Decimal              @map("available_balance") @db.Decimal(14, 2)
-  investmentValue      Decimal              @map("investment_value") @db.Decimal(14, 2)
-  goalReserveValue     Decimal              @map("goal_reserve_value") @db.Decimal(14, 2)
-  totalPatrimony       Decimal              @map("total_patrimony") @db.Decimal(14, 2)
-  developmentPoints    Int                  @default(0) @map("development_points")
-  hallPoints           Int                  @default(0) @map("hall_points")
-  granaryPoints        Int                  @default(0) @map("granary_points")
-  harborPoints         Int                  @default(0) @map("harbor_points")
-  marketPoints         Int                  @default(0) @map("market_points")
-  palisadePoints       Int                  @default(0) @map("palisade_points")
-  achievementPoints    Int                  @default(0) @map("achievement_points")
-  lighthousePoints     Int                  @default(0) @map("lighthouse_points")
-  atmosphere           SettlementAtmosphere @default(SERENE)
-  atmosphereReason     String               @map("atmosphere_reason") @db.VarChar(180)
-  isClosed             Boolean              @default(false) @map("is_closed")
-  rulesVersion         Int                  @default(1) @map("rules_version")
-  createdAt            DateTime             @default(now()) @map("created_at")
-  updatedAt            DateTime             @updatedAt @map("updated_at")
+  id                String               @id @default(uuid()) @db.Uuid
+  userId            String               @map("user_id") @db.Uuid
+  month             Int
+  year              Int
+  totalIncome       Decimal              @map("total_income") @db.Decimal(14, 2)
+  totalExpense      Decimal              @map("total_expense") @db.Decimal(14, 2)
+  availableBalance  Decimal              @map("available_balance") @db.Decimal(14, 2)
+  investmentValue   Decimal              @map("investment_value") @db.Decimal(14, 2)
+  goalReserveValue  Decimal              @map("goal_reserve_value") @db.Decimal(14, 2)
+  totalPatrimony    Decimal              @map("total_patrimony") @db.Decimal(14, 2)
+  developmentPoints Int                  @default(0) @map("development_points")
+  hallPoints        Int                  @default(0) @map("hall_points")
+  granaryPoints     Int                  @default(0) @map("granary_points")
+  harborPoints      Int                  @default(0) @map("harbor_points")
+  marketPoints      Int                  @default(0) @map("market_points")
+  palisadePoints    Int                  @default(0) @map("palisade_points")
+  achievementPoints Int                  @default(0) @map("achievement_points")
+  lighthousePoints  Int                  @default(0) @map("lighthouse_points")
+  atmosphere        SettlementAtmosphere @default(SERENE)
+  atmosphereReason  String               @map("atmosphere_reason") @db.VarChar(180)
+  isClosed          Boolean              @default(false) @map("is_closed")
+  rulesVersion      Int                  @default(1) @map("rules_version")
+  createdAt         DateTime             @default(now()) @map("created_at")
+  updatedAt         DateTime             @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -504,8 +507,9 @@ model BankConnection {
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
-  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  accounts BankAccount[]
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accounts    BankAccount[]
+  investments BankInvestment[]
 
   @@index([userId], map: "idx_bank_connections_user")
   @@map("bank_connections")
@@ -531,6 +535,44 @@ model BankAccount {
 
   @@index([connectionId], map: "idx_bank_accounts_connection")
   @@map("bank_accounts")
+}
+
+/// Cofrinho ou investimento informado pelo banco. Ligado a uma meta, conta nela, e não em Investimentos.
+model BankInvestment {
+  id              String    @id @default(uuid()) @db.Uuid
+  connectionId    String    @map("connection_id") @db.Uuid
+  key             String    @db.VarChar(255)
+  kind            String    @db.VarChar(30)
+  name            String    @db.VarChar(160)
+  balance         Decimal   @db.Decimal(14, 2)
+  investedAmount  Decimal?  @map("invested_amount") @db.Decimal(14, 2)
+  rate            Decimal?  @db.Decimal(9, 2)
+  rateType        String?   @map("rate_type") @db.VarChar(20)
+  financialGoalId String?   @map("financial_goal_id") @db.Uuid
+  missingSince    DateTime? @map("missing_since")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  connection    BankConnection        @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  financialGoal FinancialGoal?        @relation(fields: [financialGoalId], references: [id], onDelete: SetNull)
+  months        BankInvestmentMonth[]
+
+  @@unique([connectionId, key], map: "uq_bank_investments_key")
+  @@index([financialGoalId], map: "idx_bank_investments_goal")
+  @@map("bank_investments")
+}
+
+/// Último saldo conhecido de cada mês.
+model BankInvestmentMonth {
+  investmentId String  @map("investment_id") @db.Uuid
+  year         Int
+  month        Int
+  balance      Decimal @db.Decimal(14, 2)
+
+  investment BankInvestment @relation(fields: [investmentId], references: [id], onDelete: Cascade)
+
+  @@id([investmentId, year, month], map: "pk_bank_investment_months")
+  @@map("bank_investment_months")
 }
 
 /// Movimento do extrato. `amount` é negativo quando o dinheiro sai, em conta e em cartão.

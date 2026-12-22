@@ -2,11 +2,12 @@
 
 import Image from 'next/image';
 import { useMemo, useState } from 'react';
+import { BankPositions } from '@/components/BankPositions';
 import { FormModal } from '@/components/FormModal';
 import { MoneyInput } from '@/components/MoneyInput';
 import { PageChrome } from '@/components/PageChrome';
 import { useFinance } from '@/components/FinanceProvider';
-import { api, date, decimal, money } from '@/lib/api';
+import { api, date, decimal, errorMessage, money } from '@/lib/api';
 
 const ranges = [
   ['7d', '7 dias'],
@@ -30,6 +31,8 @@ export default function Page() {
   const data = financeData.investment;
   const [range, setRange] = useState<(typeof ranges)[number][0]>('6m');
   const [modalOpen, setModalOpen] = useState(false);
+  const [savingChoice, setSavingChoice] = useState(false);
+  const [choiceError, setChoiceError] = useState('');
 
   const showMoney = (value: string | number) => (valuesVisible ? money(value) : hiddenValue);
 
@@ -68,6 +71,15 @@ export default function Page() {
     };
   }, [timeline]);
 
+  const positions = data?.bankPositions || [];
+  // A API pode ser publicada depois da tela; sem `manual`, vale a tela sem banco.
+  const manualCounted = data?.manual?.counted ?? true;
+  // Com todos os saldos zerados, a lista fica vazia, mas a escolha sobre os digitados continua.
+  const fromBank = positions.length > 0 || !manualCounted || Boolean(data?.manual?.included);
+  const inBanks = (inGoals: boolean) =>
+    positions
+      .filter((position) => Boolean(position.financialGoalId) === inGoals)
+      .reduce((total, position) => total + Number(position.balance), 0);
   const totalYield = Number(data?.patrimonioFinal || 0) - Number(data?.totalAportado || 0);
 
   async function submit(form: FormData) {
@@ -79,6 +91,22 @@ export default function Page() {
       }),
     });
     refresh();
+  }
+
+  async function includeManual(includeManual: boolean) {
+    setSavingChoice(true);
+    setChoiceError('');
+    try {
+      await api('/investments/config', {
+        method: 'PATCH',
+        body: JSON.stringify({ includeManual }),
+      });
+      refresh();
+    } catch (reason) {
+      setChoiceError(errorMessage(reason, 'Não foi possível salvar sua escolha.'));
+    } finally {
+      setSavingChoice(false);
+    }
   }
 
   async function removeContribution(id: string) {
@@ -114,24 +142,45 @@ export default function Page() {
             <span className="eyebrow">Patrimônio investido</span>
             <h1>{showMoney(data?.patrimonioFinal || 0)}</h1>
             <p>Uma floresta não nasce pronta. Ela cresce com constância, ciclo após ciclo.</p>
-            <div className="investment-hero-metrics">
-              <span>
-                <small>Total aportado</small>
-                <strong>{showMoney(data?.totalAportado || 0)}</strong>
-              </span>
-              <span>
-                <small>Rendimento estimado</small>
-                <strong className={totalYield >= 0 ? 'positive' : 'negative'}>
-                  {showMoney(totalYield)}
-                </strong>
-              </span>
-              <span>
-                <small>Selic do último aporte</small>
-                <strong>{percent(data?.annualEquivalentPercent)} a.a.</strong>
-              </span>
-            </div>
+            {fromBank ? (
+              <div className="investment-hero-metrics">
+                <span>
+                  <small>Saldo nos bancos</small>
+                  <strong>{showMoney(inBanks(false))}</strong>
+                </span>
+                <span>
+                  <small>Guardado em metas</small>
+                  <strong>{showMoney(inBanks(true))}</strong>
+                </span>
+                <span>
+                  <small>Aportes no mês</small>
+                  <strong>{showMoney(financeData.summary.totalInvestment)}</strong>
+                </span>
+              </div>
+            ) : (
+              <div className="investment-hero-metrics">
+                <span>
+                  <small>Total aportado</small>
+                  <strong>{showMoney(data?.totalAportado || 0)}</strong>
+                </span>
+                <span>
+                  <small>Rendimento estimado</small>
+                  <strong className={totalYield >= 0 ? 'positive' : 'negative'}>
+                    {showMoney(totalYield)}
+                  </strong>
+                </span>
+                <span>
+                  <small>Selic do último aporte</small>
+                  <strong>{percent(data?.annualEquivalentPercent)} a.a.</strong>
+                </span>
+              </div>
+            )}
           </div>
         </section>
+
+        {positions.length > 0 && (
+          <BankPositions positions={positions} goals={financeData.financialGoals} />
+        )}
 
         <article className="investment-chart-panel">
           <header>
@@ -221,11 +270,34 @@ export default function Page() {
         <section className="contribution-section">
           <header>
             <div>
-              <span className="eyebrow">Histórico de aportes</span>
+              <span className="eyebrow">
+                {fromBank ? 'Aportes digitados' : 'Histórico de aportes'}
+              </span>
               <h2>Cada marco da sua jornada</h2>
             </div>
             <span>{data?.contributions.length || 0} registros</span>
           </header>
+          {fromBank && Boolean(data?.contributions.length) && (
+            <div className="manual-choice">
+              <p>
+                {manualCounted
+                  ? `Somados ao patrimônio: ${showMoney(data?.manual?.value || 0)}. Se este dinheiro já aparece nos bancos, pare de somar para não contar duas vezes.`
+                  : 'Não somam ao patrimônio, porque os bancos já informam o saldo real. Some só se este dinheiro estiver em um banco não conectado.'}
+              </p>
+              <button
+                className="button secondary"
+                disabled={savingChoice}
+                onClick={() => includeManual(!manualCounted)}
+              >
+                {manualCounted ? 'Parar de somar' : 'Somar'}
+              </button>
+              {choiceError && (
+                <p className="error" role="alert">
+                  {choiceError}
+                </p>
+              )}
+            </div>
+          )}
           <div className="contribution-list">
             {data?.contributions
               .slice()
@@ -284,6 +356,12 @@ export default function Page() {
             Informe apenas o valor e a data. A Selic vigente será consultada automaticamente e
             permanecerá vinculada a este aporte.
           </p>
+          {!manualCounted && (
+            <p className="investment-modal-intro">
+              Os bancos já informam seus investimentos. Este aporte só entra no patrimônio se você
+              escolher somar os aportes digitados.
+            </p>
+          )}
           <label>
             Valor do aporte
             <MoneyInput name="amount" autoFocus />

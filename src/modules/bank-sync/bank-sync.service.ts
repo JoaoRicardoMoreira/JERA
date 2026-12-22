@@ -4,6 +4,8 @@ import { saoPauloDay, saoPauloDayStart } from '../../common/utils/sao-paulo-date
 import { BankSyncRepository, ConnectionErrorCode, SyncErrorCode } from './bank-sync.repository';
 import { BankSyncSettings } from './bank-sync.settings';
 import { EntriesService } from './entries/entries.service';
+import { findAnswered, toInvestments } from './investments/bank-investment.mapper';
+import { BankInvestmentsRepository } from './investments/bank-investments.repository';
 import { PluggyClient, PluggyError, PluggySession } from './pluggy/pluggy.client';
 import { toAccountData, toMovementData } from './pluggy/pluggy.mapper';
 import { PluggyAccount, PluggyItem, PluggyProductStatus } from './pluggy/pluggy.types';
@@ -20,6 +22,7 @@ export class BankSyncService {
     private readonly client: PluggyClient,
     private readonly repository: BankSyncRepository,
     private readonly entries: EntriesService,
+    private readonly investments: BankInvestmentsRepository,
   ) {}
 
   /** Responde logo; a busca continua em segundo plano. */
@@ -41,7 +44,7 @@ export class BankSyncService {
       const session = await this.client.authenticate(settings);
 
       for (const itemId of settings.itemIds) {
-        await this.syncConnection(session, settings.userId, itemId);
+        await this.syncConnection(session, settings, itemId);
       }
 
       errorCode = await this.importEntries(settings.userId);
@@ -68,9 +71,10 @@ export class BankSyncService {
 
   private async syncConnection(
     session: PluggySession,
-    userId: string,
+    settings: BankSyncSettings,
     itemId: string,
   ): Promise<void> {
+    const { userId } = settings;
     let item: PluggyItem;
     let accounts: PluggyAccount[];
 
@@ -107,6 +111,26 @@ export class BankSyncService {
         this.report('Falha ao atualizar uma conta', error);
         failed = true;
       }
+    }
+
+    try {
+      const investments = await session.getInvestments(itemId);
+      const found = toInvestments(accounts, investments);
+      const { unconfirmed } = await this.investments.save(
+        settings,
+        connection.id,
+        found,
+        now,
+        findAnswered(accounts, investments, item.statusDetail),
+      );
+      this.logger.log(`Investimentos atualizados: ${found.length} lidos.`);
+
+      if (unconfirmed) {
+        throw new PluggyError('UNAVAILABLE');
+      }
+    } catch (error) {
+      this.report('Falha ao atualizar os investimentos', error);
+      failed = true;
     }
 
     await this.repository.saveConnection(
@@ -170,9 +194,11 @@ function readFreshness(
   item: PluggyItem,
   accounts: PluggyAccount[],
 ): { errorCode: ConnectionErrorCode | null; dataUpdatedAt?: Date } {
-  const { accounts: balances, transactions, creditCards } = item.statusDetail ?? {};
+  const { accounts: balances, transactions, creditCards, investments } = item.statusDetail ?? {};
   const hasCard = accounts.some((account) => account.type === 'CREDIT');
-  const late = [balances, transactions, hasCard ? creditCards : null].filter(
+  // Há bancos que nunca entregam investimentos: isso não é atraso.
+  const known = investments?.lastUpdatedAt ? investments : null;
+  const late = [balances, transactions, known, hasCard ? creditCards : null].filter(
     (product): product is PluggyProductStatus => product?.isUpdated === false,
   );
   const dates = late.length ? late.map((product) => product.lastUpdatedAt) : [item.lastUpdatedAt];

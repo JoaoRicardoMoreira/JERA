@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Param,
   ParseUUIDPipe,
+  Patch,
   Put,
   Query,
 } from '@nestjs/common';
@@ -32,6 +33,7 @@ import {
   InvestmentContributionResponseDto,
   InvestmentOverviewResponseDto,
 } from './dto/investment-response.dto';
+import { UpdateInvestmentConfigDto } from './dto/update-investment-config.dto';
 import { UpsertInvestmentContributionDto } from './dto/upsert-investment-contribution.dto';
 import { InvestmentsService } from './investments.service';
 import { InvestmentValidator } from './validators/investment.validator';
@@ -86,6 +88,25 @@ export class InvestmentsController {
     const userId = this.investmentValidator.ensureAuthenticatedUserId(user?.id);
 
     return this.investmentsService.upsertContribution(userId, dto);
+  }
+
+  @Patch('config')
+  @Permissions(Permission.INVESTMENTS_MANAGE)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Escolhe se os aportes digitados somam aos investimentos do banco.' })
+  @ApiNoContentResponse({ description: 'Escolha gravada.' })
+  @ApiBadRequestResponse({ description: 'Payload invalido ou fora das regras de validacao.' })
+  @ApiUnauthorizedResponse({ description: 'JWT ausente, invalido ou usuario sem contexto.' })
+  @ApiForbiddenResponse({
+    description: 'Usuario autenticado sem permissao para gerenciar investimentos.',
+  })
+  async updateConfig(
+    @CurrentUser() user: RequestUser | undefined,
+    @Body() dto: UpdateInvestmentConfigDto,
+  ): Promise<void> {
+    const userId = this.investmentValidator.ensureAuthenticatedUserId(user?.id);
+
+    await this.investmentsService.setIncludeManual(userId, dto.includeManual);
   }
 
   @Delete('contributions/:id')

@@ -110,4 +110,6 @@ export class FinancialGoalResponseDto {
   @Expose() icon: string | null;
   @Expose() category: FinancialGoalCategory;
   @Expose() status: FinancialGoalStatus;
+  /** Investimentos do banco que a meta segue; vazio quando o valor é digitado. */
+  @Expose() bankSources: string[];
 }

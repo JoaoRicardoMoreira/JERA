@@ -87,6 +87,58 @@ export class InvestmentTimelinePointResponseDto {
   patrimonio: string;
 }
 
+export class BankPositionResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  @Expose()
+  id: string;
+
+  @ApiProperty({ example: 'RESERVE', description: 'Tipo informado pelo banco, ou `RESERVE`.' })
+  @Expose()
+  kind: string;
+
+  @ApiProperty({ example: 'Cofrinho viagem' })
+  @Expose()
+  name: string;
+
+  @ApiProperty({ example: 'Conta Exemplo' })
+  @Expose()
+  institution: string;
+
+  @ApiProperty({ example: '500.00', description: 'Liquido de impostos.' })
+  @Expose()
+  balance: string;
+
+  @ApiProperty({ example: '480.00', nullable: true })
+  @Expose()
+  investedAmount: string | null;
+
+  @ApiProperty({ example: '120.00', nullable: true })
+  @Expose()
+  rate: string | null;
+
+  @ApiProperty({ example: 'CDI', nullable: true })
+  @Expose()
+  rateType: string | null;
+
+  @ApiProperty({ format: 'uuid', nullable: true, description: 'Meta que segue este saldo.' })
+  @Expose()
+  financialGoalId: string | null;
+}
+
+export class ManualInvestmentsResponseDto {
+  @ApiProperty({ description: 'Somam no patrimonio.' })
+  @Expose()
+  counted: boolean;
+
+  @ApiProperty({ description: 'A pessoa pediu para somar aos do banco.' })
+  @Expose()
+  included: boolean;
+
+  @ApiProperty({ example: '1538.45' })
+  @Expose()
+  value: string;
+}
+
 export class InvestmentOverviewResponseDto {
   @ApiProperty({ type: InvestmentConfigResponseDto })
   @Expose()
@@ -115,4 +167,12 @@ export class InvestmentOverviewResponseDto {
   @ApiProperty({ example: 10.03 })
   @Expose()
   annualEquivalentPercent: number;
+
+  @ApiProperty({ type: BankPositionResponseDto, isArray: true })
+  @Expose()
+  bankPositions: BankPositionResponseDto[];
+
+  @ApiProperty({ type: ManualInvestmentsResponseDto })
+  @Expose()
+  manual: ManualInvestmentsResponseDto;
 }

@@ -51,6 +51,14 @@ export class InvestmentsRepository implements InvestmentRepository {
     return InvestmentMapper.toConfigEntity(config);
   }
 
+  async setIncludeManual(userId: string, includeManual: boolean): Promise<void> {
+    await this.prisma.investmentConfig.upsert({
+      where: { userId },
+      create: { userId, includeManual },
+      update: { includeManual },
+    });
+  }
+
   async findContributionsByUserId(userId: string): Promise<InvestmentContributionEntity[]> {
     const contributions = await this.prisma.investmentContribution.findMany({
       where: {

@@ -173,6 +173,8 @@ export interface FinancialGoal {
   icon: string | null;
   category: FinancialGoalCategory;
   status: 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+  /** Investimentos do banco que a meta segue; vazio quando o valor é digitado. */
+  bankSources: string[];
 }
 export interface FinancialGoalContribution {
   id: string;
@@ -228,6 +230,17 @@ export interface InvestmentContribution {
   createdAt: string;
   updatedAt: string;
 }
+export interface BankPosition {
+  id: string;
+  kind: string;
+  name: string;
+  institution: string;
+  balance: string;
+  investedAmount: string | null;
+  rate: string | null;
+  rateType: string | null;
+  financialGoalId: string | null;
+}
 export interface InvestmentOverview {
   config: { taxaMensalPercent: string };
   contributions: InvestmentContribution[];
@@ -236,6 +249,9 @@ export interface InvestmentOverview {
   totalAportado: string;
   patrimonioFinal: string;
   annualEquivalentPercent: number;
+  bankPositions: BankPosition[];
+  /** Aportes digitados: `counted` diz se somam no patrimônio. */
+  manual: { counted: boolean; included: boolean; value: string };
 }
 export interface FinanceData {
   categories: Category[];

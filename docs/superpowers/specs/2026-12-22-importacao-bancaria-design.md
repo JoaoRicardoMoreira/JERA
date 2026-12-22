@@ -19,7 +19,7 @@ compras, duplicar o que já foi lançado ou trocar a digitação por aprovação
 - **Caminho A:** extrato bancário separado; só gasto e renda reais viram lançamentos.
 - Entram também: categorias editáveis, lista que aguenta volume, contas e cartões, parcelas, saldo real
   e assinaturas detectadas.
-- Fora: ligar a reserva do banco à meta de reserva.
+- Fora: ligar a reserva do banco à meta de reserva. Entrou depois, no [desenho dos investimentos](2026-12-22-investimentos-do-banco-design.md).
 
 Os demais pontos são propostas deste desenho, abertas a correção.
 
@@ -137,7 +137,7 @@ As regras rodam nesta ordem, e a primeira que servir decide:
 | 2 | Pagamento de fatura no lado do cartão | Não conta |
 | 3 | Saída da conta que é pagamento de cartão e casa com um pagamento recebido em cartão conectado (mesmo valor, até 5 dias) | Não conta |
 | 4 | Pagamento de cartão sem par | Revisar: pode ser cartão não conectado |
-| 5 | Reserva, aplicação ou resgate, ou transferência entre contas do mesmo titular | Não conta |
+| 5 | Reserva, aplicação ou resgate, ou transferência entre contas do mesmo titular | Não conta; reserva, aplicação e resgate contam como aporte ([desenho](2026-12-22-investimentos-do-banco-design.md)) |
 | 6 | Estorno no cartão que casa com uma única compra anterior de mesmo estabelecimento e valor | Os dois não contam |
 | 7 | Outro estorno | Revisar |
 | 8 | Casa com conta a pagar, recorrência ou lançamento manual | Liga ao existente (abaixo) |

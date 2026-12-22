@@ -100,37 +100,6 @@ export class DashboardRepositoryImpl implements DashboardRepository {
     return new DashboardRecurrenceTotalsEntity(income.toFixed(2), expense.toFixed(2), due.length);
   }
 
-  async getInvestmentContributionTotal(period: DashboardPeriod): Promise<string> {
-    const total = await this.prisma.investmentContribution.aggregate({
-      where: {
-        userId: period.userId,
-        month: period.month,
-        year: period.year,
-        deletedAt: null,
-      },
-      _sum: { amount: true },
-    });
-
-    return new Prisma.Decimal(total._sum.amount ?? 0).toFixed(2);
-  }
-
-  async getFinancialGoalContributionTotal(period: DashboardPeriod): Promise<string> {
-    const { periodStart, periodEnd } = this.getPeriodRange(period);
-    const total = await this.prisma.financialGoalContribution.aggregate({
-      where: {
-        userId: period.userId,
-        deletedAt: null,
-        contributedAt: {
-          gte: periodStart,
-          lt: periodEnd,
-        },
-      },
-      _sum: { amount: true },
-    });
-
-    return new Prisma.Decimal(total._sum.amount ?? 0).toFixed(2);
-  }
-
   async getSpendingByCategory(period: DashboardPeriod): Promise<DashboardCategorySpendingEntity[]> {
     const { periodStart, periodEnd } = this.getPeriodRange(period);
     const totals = await this.prisma.transaction.groupBy({

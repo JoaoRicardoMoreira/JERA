@@ -7356,6 +7356,51 @@ td b {
   color: #647786;
   font-size: 9px;
 }
+.contribution-row.bank-position {
+  grid-template-columns: minmax(0, 2fr) minmax(120px, 1fr) minmax(170px, 1fr);
+}
+.bank-position strong {
+  overflow-wrap: anywhere;
+}
+.bank-position small {
+  color: #8fa3b1;
+  font-size: 12px;
+}
+.bank-position label {
+  display: grid;
+  gap: 5px;
+}
+.bank-position .error {
+  grid-column: 1 / -1;
+}
+.bank-positions-hint,
+.bank-positions-title {
+  margin: 0;
+  padding: 0 30px 16px;
+}
+.bank-positions-title {
+  padding-top: 16px;
+  color: var(--sub);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.bank-positions-hint a,
+.goal-bank-source a {
+  text-decoration: underline;
+}
+.manual-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 0 30px 23px;
+}
+.manual-choice p {
+  flex: 1 1 280px;
+  margin: 0;
+  color: var(--sub);
+  font-size: 13px;
+}
 .contribution-delete {
   border: 1px solid rgba(239, 68, 68, 0.18);
   border-radius: 8px;
@@ -7458,6 +7503,12 @@ td b {
     grid-template-columns: 1fr 1fr;
     gap: 18px;
     margin-top: 24px;
+  }
+  .contribution-row.bank-position {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .bank-position label {
+    grid-column: 1 / -1;
   }
   .investment-chart-panel {
     padding: 23px 18px 20px;

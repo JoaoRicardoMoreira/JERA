@@ -1,6 +1,8 @@
 import { InvestmentConfig, InvestmentContribution, Prisma } from '@prisma/client';
 
+import { BankPosition } from '../../bank-sync/investments/bank-investments.reader';
 import {
+  BankPositionResponseDto,
   InvestmentConfigResponseDto,
   InvestmentContributionResponseDto,
   InvestmentTimelinePointResponseDto,
@@ -23,6 +25,7 @@ export class InvestmentMapper {
       config.id,
       config.userId,
       new Prisma.Decimal(config.monthlyRatePercent).toFixed(4),
+      config.includeManual,
       config.createdAt,
       config.updatedAt,
       config.deletedAt,
@@ -77,6 +80,20 @@ export class InvestmentMapper {
 
   static toTimelineResponse(point: InvestmentTimelinePoint): InvestmentTimelinePointResponseDto {
     return point;
+  }
+
+  static toBankPositionResponse(position: BankPosition): BankPositionResponseDto {
+    return {
+      id: position.id,
+      kind: position.kind,
+      name: position.name,
+      institution: position.institution,
+      balance: position.balance.toFixed(2),
+      investedAmount: position.investedAmount?.toFixed(2) ?? null,
+      rate: position.rate?.toFixed(2) ?? null,
+      rateType: position.rateType,
+      financialGoalId: position.goalId,
+    };
   }
 
   static monthlyEquivalentPercent(annualRatePercent: string): string {

@@ -1,9 +1,5 @@
 import { TransactionsRepository } from '../../../src/modules/transactions/transactions.repository';
 import { PrismaService } from '../../../src/database/prisma.service';
-import { CyclesService } from '../../../src/modules/cycles/cycles.service';
-import { DashboardRepositoryImpl } from '../../../src/modules/dashboard/dashboard.repository';
-import { DashboardServiceImpl } from '../../../src/modules/dashboard/dashboard.service';
-import { SettlementService } from '../../../src/modules/settlement/settlement.service';
 import { BankStatementRepository } from '../../../src/modules/bank-sync/bank-statement.repository';
 import { BankStatementService } from '../../../src/modules/bank-sync/bank-statement.service';
 import { EntriesRepository } from '../../../src/modules/bank-sync/entries/entries.repository';
@@ -16,6 +12,7 @@ import {
   createTestUser,
   describeWithTestDatabase,
 } from '../helpers/database';
+import { createMoneyServices } from '../helpers/services';
 
 describeWithTestDatabase('Bank entries in lists and totals', () => {
   let prisma: PrismaService;
@@ -128,11 +125,11 @@ describeWithTestDatabase('Bank entries in lists and totals', () => {
       });
     const expenses = async (month: number) => {
       const period = { month, year: 2027 };
-      const dashboard = new DashboardServiceImpl(new DashboardRepositoryImpl(prisma));
+      const { dashboard, cycles } = createMoneyServices(prisma, userId);
 
       return [
         (await dashboard.getMonthlySummary(userId, period)).totalExpense,
-        (await new CyclesService(prisma).getOverview(userId, period)).map.projectedExpense,
+        (await cycles.getOverview(userId, period)).map.projectedExpense,
       ];
     };
     const once = ['40.00', '40.00'];
@@ -239,10 +236,7 @@ describeWithTestDatabase('Bank entries in lists and totals', () => {
         amount: '1000.00',
         occurredAt: new Date(`${day}T12:00:00.000Z`),
       });
-    const settlement = new SettlementService(
-      prisma,
-      new DashboardServiceImpl(new DashboardRepositoryImpl(prisma)),
-    );
+    const { settlement } = createMoneyServices(prisma, userId);
     const january = async (now: string) => {
       jest.setSystemTime(new Date(now));
       await settlement.getOverview(userId);

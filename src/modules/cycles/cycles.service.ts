@@ -10,6 +10,7 @@ import {
 } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
+import { ContributionsService } from '../contributions/contributions.service';
 import { chargedOnInvoice } from '../bank-sync/entries/entry-links';
 import {
   CycleClosingDto,
@@ -36,7 +37,10 @@ type InternalEvent = {
 
 @Injectable()
 export class CyclesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly contributions: ContributionsService,
+  ) {}
 
   async getOverview(userId: string, query: CycleQueryDto): Promise<CycleOverviewDto> {
     const period = { month: query.month, year: query.year };
@@ -68,49 +72,42 @@ export class CyclesService {
     const start = this.periodStart(period);
     const end = this.periodEnd(period);
     const asOf = this.asOfDate(period, new Date());
-    const [transactions, recurrences, executions, payables, investments, goalContributions] =
-      await Promise.all([
-        this.prisma.transaction.findMany({
-          where: { userId, deletedAt: null, occurredAt: { gte: start, lt: end } },
-          include: { category: { select: { name: true } } },
-        }),
-        this.prisma.recurrence.findMany({
-          where: {
-            userId,
-            status: RecurrenceStatus.ACTIVE,
-            deletedAt: null,
-            startDate: { lt: end },
-            OR: [{ endDate: null }, { endDate: { gte: start } }],
-          },
-          include: { category: { select: { name: true } } },
-        }),
-        this.prisma.recurrenceExecution.findMany({
-          where: { userId, month: period.month, year: period.year },
-          select: { recurrenceId: true },
-        }),
-        this.prisma.payable.findMany({
-          where: {
-            userId,
-            deletedAt: null,
-            status: { not: PayableStatus.CANCELLED },
-            OR: [
-              { competenceMonth: period.month, competenceYear: period.year },
-              chargedOnInvoice({ gte: start, lt: end }),
-            ],
-          },
-          include: {
-            category: { select: { name: true } },
-            transaction: { select: { deletedAt: true } },
-          },
-        }),
-        this.prisma.investmentContribution.findMany({
-          where: { userId, deletedAt: null, contributedAt: { gte: start, lt: end } },
-        }),
-        this.prisma.financialGoalContribution.findMany({
-          where: { userId, deletedAt: null, contributedAt: { gte: start, lt: end } },
-          include: { financialGoal: { select: { name: true } } },
-        }),
-      ]);
+    const [transactions, recurrences, executions, payables, contributions] = await Promise.all([
+      this.prisma.transaction.findMany({
+        where: { userId, deletedAt: null, occurredAt: { gte: start, lt: end } },
+        include: { category: { select: { name: true } } },
+      }),
+      this.prisma.recurrence.findMany({
+        where: {
+          userId,
+          status: RecurrenceStatus.ACTIVE,
+          deletedAt: null,
+          startDate: { lt: end },
+          OR: [{ endDate: null }, { endDate: { gte: start } }],
+        },
+        include: { category: { select: { name: true } } },
+      }),
+      this.prisma.recurrenceExecution.findMany({
+        where: { userId, month: period.month, year: period.year },
+        select: { recurrenceId: true },
+      }),
+      this.prisma.payable.findMany({
+        where: {
+          userId,
+          deletedAt: null,
+          status: { not: PayableStatus.CANCELLED },
+          OR: [
+            { competenceMonth: period.month, competenceYear: period.year },
+            chargedOnInvoice({ gte: start, lt: end }),
+          ],
+        },
+        include: {
+          category: { select: { name: true } },
+          transaction: { select: { deletedAt: true } },
+        },
+      }),
+      this.contributions.list(userId, { gte: start, lt: end }),
+    ]);
 
     const events: InternalEvent[] = transactions.map((item) => ({
       id: `transaction:${item.id}`,
@@ -174,26 +171,17 @@ export class CyclesService {
         }),
       );
     });
-    investments.forEach((item) =>
+    contributions.forEach(({ id, date, amount, goal, description }) =>
       events.push({
-        id: `investment:${item.id}`,
-        type: 'INVESTMENT',
-        date: item.contributedAt,
-        title: 'Aporte de investimento',
+        id: `${goal ? 'goal' : 'investment'}:${id}`,
+        type: goal ? 'GOAL' : 'INVESTMENT',
+        date,
+        title: goal
+          ? `${amount.isNegative() ? 'Resgate de' : 'Aporte em'} ${goal.name}`
+          : (description ?? 'Aporte de investimento'),
         categoryId: null,
-        categoryName: 'Investimentos',
-        amount: Number(item.amount),
-      }),
-    );
-    goalContributions.forEach((item) =>
-      events.push({
-        id: `goal:${item.id}`,
-        type: 'GOAL',
-        date: item.contributedAt,
-        title: `Aporte em ${item.financialGoal.name}`,
-        categoryId: null,
-        categoryName: 'Metas',
-        amount: Number(item.amount),
+        categoryName: goal ? 'Metas' : 'Investimentos',
+        amount: Number(amount),
       }),
     );
 
