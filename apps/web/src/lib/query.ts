@@ -10,6 +10,8 @@ export const financeKeys = {
   all: ['finance'] as const,
   overview: (month: number, year: number) => ['finance', 'overview', year, month] as const,
   cycle: (month: number, year: number) => ['finance', 'cycle', year, month] as const,
+  transactions: (kind: 'page' | 'totals' | 'groups', params: Record<string, unknown>) =>
+    ['finance', 'transactions', kind, params] as const,
   settlement: ['finance', 'settlement'] as const,
 };
 

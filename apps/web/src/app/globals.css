@@ -1079,6 +1079,100 @@ td b {
   display: grid;
   gap: 12px;
 }
+.transaction-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 240px) auto;
+  align-items: center;
+  gap: 12px 16px;
+  margin-bottom: 18px;
+}
+.check-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.check-label input {
+  width: 18px;
+  min-height: 18px;
+  accent-color: var(--income);
+}
+.transaction-results {
+  transition: opacity 0.18s ease;
+}
+.transaction-results[aria-busy='true'] {
+  opacity: 0.55;
+}
+.list-message {
+  padding: 32px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  color: var(--sub);
+  text-align: center;
+}
+.list-message p {
+  margin: 0;
+}
+.list-message .button {
+  margin-top: 16px;
+}
+.transaction-groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.transaction-groups details {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.018);
+}
+.transaction-groups summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(110px, auto);
+  align-items: center;
+  gap: 4px 18px;
+  padding: 16px 22px;
+  cursor: pointer;
+}
+.transaction-groups summary::before {
+  content: '▸';
+  grid-row: 1;
+  grid-column: 1;
+  color: var(--sub);
+}
+.transaction-groups details[open] summary::before {
+  content: '▾';
+}
+.transaction-groups summary strong {
+  grid-row: 1;
+  grid-column: 1;
+  margin-left: 20px;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+.transaction-groups summary small {
+  color: var(--sub);
+}
+.transaction-groups summary span {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.transaction-groups .table-shell {
+  margin: 0;
+  border-width: 1px 0 0;
+  border-radius: 0 0 14px 14px;
+  box-shadow: none;
+}
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 18px;
+  color: var(--sub);
+  font-size: 13px;
+}
 .categories-page {
   display: grid;
   gap: 40px;
@@ -2751,6 +2845,21 @@ td b {
   }
   .expense-breakdown-section .breakdown {
     grid-template-columns: 1fr;
+  }
+  .transaction-filters {
+    grid-template-columns: 1fr;
+  }
+  .transaction-groups summary {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 14px 16px;
+  }
+  .transaction-groups summary small {
+    grid-row: 2;
+    grid-column: 1;
+    margin-left: 20px;
+  }
+  .transaction-groups .table-shell {
+    margin: 0;
   }
   .transactions-list-heading {
     align-items: flex-start;
