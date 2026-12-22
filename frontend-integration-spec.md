@@ -676,6 +676,7 @@ interface TransactionResponse {
   bankAccountId: string | null; // conta ou cartao de onde veio
   installmentNumber: number | null;
   totalInstallments: number | null;
+  purchasedAt: string | null; // dia da compra no cartao, quando `occurredAt` e o vencimento da fatura
   createdAt: string;
   updatedAt: string;
 }
@@ -855,6 +856,7 @@ interface BankStatus {
 }
 
 // Itens de /bank/movements, com o mesmo `meta` do historico. O mes segue o horario de Brasilia.
+// No cartao, `month` e `year` sao os da fatura, e `occurredAt` continua sendo o dia da compra.
 interface BankMovement {
   id: string;
   occurredAt: string;
@@ -888,7 +890,7 @@ interface BankBill {
 // GET /bank/activation
 interface BankActivation {
   startDate: string;
-  bills: (BankBill & { looksLikeInvoice: boolean })[];
+  bills: (BankBill & { looksLikeInvoice: boolean; paid: boolean })[]; // paid: marcar tira o lancamento
 }
 
 // GET /bank/commitments: os proximos 6 meses e tudo que ainda vai vencer.

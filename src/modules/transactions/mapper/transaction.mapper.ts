@@ -1,8 +1,23 @@
-import { Prisma, Transaction, TransactionType as PrismaTransactionType } from '@prisma/client';
+import {
+  BankMovement,
+  Prisma,
+  Transaction,
+  TransactionType as PrismaTransactionType,
+} from '@prisma/client';
 
 import { TransactionResponseDto } from '../dto/transaction-response.dto';
 import { TransactionBankInfo, TransactionEntity } from '../entities/transaction.entity';
 import { TransactionType } from '../entities/transaction-type.enum';
+
+type BankSource = Pick<
+  BankMovement,
+  | 'accountId'
+  | 'occurredAt'
+  | 'billDate'
+  | 'purchasedAt'
+  | 'installmentNumber'
+  | 'totalInstallments'
+>;
 
 type PrismaTransaction = Pick<
   Transaction,
@@ -20,7 +35,7 @@ type PrismaTransaction = Pick<
   category?: {
     name: string;
   } | null;
-  bankMovement?: TransactionBankInfo | null;
+  bankMovement?: BankSource | null;
 };
 
 export class TransactionMapper {
@@ -45,7 +60,7 @@ export class TransactionMapper {
       transaction.updatedAt,
       transaction.deletedAt,
       transaction.category?.name ?? null,
-      transaction.bankMovement ?? null,
+      transaction.bankMovement ? toBankInfo(transaction.bankMovement) : null,
     );
   }
 
@@ -61,8 +76,16 @@ export class TransactionMapper {
       bankAccountId: transaction.bank?.accountId ?? null,
       installmentNumber: transaction.bank?.installmentNumber ?? null,
       totalInstallments: transaction.bank?.totalInstallments ?? null,
+      purchasedAt: transaction.bank?.purchasedAt?.toISOString() ?? null,
       createdAt: transaction.createdAt.toISOString(),
       updatedAt: transaction.updatedAt.toISOString(),
     };
   }
 }
+
+const toBankInfo = (source: BankSource): TransactionBankInfo => ({
+  accountId: source.accountId,
+  installmentNumber: source.installmentNumber,
+  totalInstallments: source.totalInstallments,
+  purchasedAt: source.billDate && (source.purchasedAt ?? source.occurredAt),
+});

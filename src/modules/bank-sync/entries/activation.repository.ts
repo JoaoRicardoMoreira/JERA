@@ -11,6 +11,8 @@ import { nextDueDate } from './entry-candidates';
 import { lockEntries } from './entry-links';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+// A fatura já paga também soma com as compras, pelo lançamento que o pagamento criou.
+const OPEN_OR_PAID = { in: [PayableStatus.PENDING, PayableStatus.PAID] };
 
 @Injectable()
 export class ActivationRepository {
@@ -35,7 +37,7 @@ export class ActivationRepository {
         orderBy: [{ startDate: 'asc' }, { id: 'asc' }],
       }),
       this.prisma.payable.findMany({
-        where: { userId, status: PayableStatus.PENDING, deletedAt: null, dueDate: { gte: start } },
+        where: { userId, status: OPEN_OR_PAID, deletedAt: null, dueDate: { gte: start } },
         orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
       }),
       this.prisma.bankAccount.findMany({
@@ -59,6 +61,7 @@ export class ActivationRepository {
           amount: recurrence.amount.toFixed(2),
           dueDate: nextDueDate(recurrence, start),
           looksLikeInvoice: looksLikeInvoice(description),
+          paid: false,
         };
       }),
       ...payables
@@ -70,6 +73,7 @@ export class ActivationRepository {
           amount: payable.amount.toFixed(2),
           dueDate: payable.dueDate,
           looksLikeInvoice: looksLikeInvoice(payable.description),
+          paid: payable.status === PayableStatus.PAID,
         })),
     ];
   }
@@ -107,8 +111,8 @@ export class ActivationRepository {
           // Meio-dia da véspera: o mês anterior ainda vale, o do início já não.
           data: { endDate: new Date(start.getTime() - DAY_MS / 2) },
         });
-        const pending = { userId, status: PayableStatus.PENDING, deletedAt: null };
-        const known = await tx.payable.count({ where: { ...pending, id: { in: payableIds } } });
+        const available = { userId, status: OPEN_OR_PAID, deletedAt: null };
+        const known = await tx.payable.count({ where: { ...available, id: { in: payableIds } } });
 
         if (ended.count !== recurrenceIds.length || known !== payableIds.length) {
           throw new BadRequestException({
@@ -117,13 +121,24 @@ export class ActivationRepository {
           });
         }
 
-        await tx.payable.updateMany({
+        const invoices = await tx.payable.findMany({
           where: {
-            ...pending,
+            ...available,
             dueDate: { gte: start },
             OR: [{ id: { in: payableIds } }, { recurrenceId: { in: recurrenceIds } }],
           },
-          data: { status: PayableStatus.CANCELLED },
+          select: { id: true, transactionId: true },
+        });
+        await tx.transaction.updateMany({
+          where: {
+            id: { in: invoices.flatMap(({ transactionId }) => transactionId ?? []) },
+            deletedAt: null,
+          },
+          data: { deletedAt: new Date() },
+        });
+        await tx.payable.updateMany({
+          where: { id: { in: invoices.map(({ id }) => id) } },
+          data: { status: PayableStatus.CANCELLED, paidAt: null, transactionId: null },
         });
         await applyEntries(tx, userId);
       },

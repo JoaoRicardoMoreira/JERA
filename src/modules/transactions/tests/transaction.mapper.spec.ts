@@ -46,7 +46,12 @@ describe('TransactionMapper', () => {
         updatedAt,
         null,
         null,
-        { accountId: 'account-id', installmentNumber: 3, totalInstallments: 10 },
+        {
+          accountId: 'account-id',
+          installmentNumber: 3,
+          totalInstallments: 10,
+          purchasedAt: new Date('2026-06-22T15:00:00.000Z'),
+        },
       ),
     );
 
@@ -61,6 +66,7 @@ describe('TransactionMapper', () => {
       bankAccountId: 'account-id',
       installmentNumber: 3,
       totalInstallments: 10,
+      purchasedAt: '2026-06-22T15:00:00.000Z',
       createdAt: createdAt.toISOString(),
       updatedAt: updatedAt.toISOString(),
     });

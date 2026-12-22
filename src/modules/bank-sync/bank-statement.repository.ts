@@ -10,6 +10,11 @@ const DETAILS = {
   transaction: { select: { categoryId: true, category: { select: { name: true } } } },
 } satisfies Prisma.BankMovementInclude;
 
+/** Mesma regra de `countsOn`: no cartão, vale a data da fatura. */
+const countsIn = (period: Prisma.DateTimeFilter): Prisma.BankMovementWhereInput => ({
+  OR: [{ billDate: period }, { billDate: null, occurredAt: period }],
+});
+
 export type MovementDetails = Prisma.BankMovementGetPayload<{ include: typeof DETAILS }>;
 
 /** Leitura do extrato. Bancos que saíram da configuração ficam guardados, mas não aparecem. */
@@ -60,17 +65,19 @@ export class BankStatementRepository {
     userId: string,
     itemIds: string[],
     after: Date,
-  ): Promise<Pick<BankMovement, 'occurredAt' | 'amount'>[]> {
+  ): Promise<Pick<BankMovement, 'occurredAt' | 'billDate' | 'amount'>[]> {
     return this.prisma.bankMovement.findMany({
       where: {
         account: { connection: { userId, itemId: { in: itemIds } } },
         removedAt: null,
         totalInstallments: { not: null },
-        occurredAt: { gt: after },
         amount: { lt: 0 },
-        OR: [{ outcome: null }, { outcome: { not: 'IGNORED' } }],
+        AND: [
+          countsIn({ gt: after }),
+          { OR: [{ outcome: null }, { outcome: { not: 'IGNORED' } }] },
+        ],
       },
-      select: { occurredAt: true, amount: true },
+      select: { occurredAt: true, billDate: true, amount: true },
     });
   }
 
@@ -80,7 +87,7 @@ export class BankStatementRepository {
     options: PaginationOptions,
   ): Promise<PaginatedResult<MovementDetails>> {
     const pagination = normalizePagination(options);
-    const where = { accountId, occurredAt: period, removedAt: null };
+    const where = { accountId, removedAt: null, ...countsIn(period) };
     const [items, totalItems] = await this.prisma.$transaction([
       this.prisma.bankMovement.findMany({
         where,

@@ -20,6 +20,7 @@ const bank = (id: string, amount: string, overrides: Partial<EntryMovement> = {}
     installmentNumber: null,
     totalInstallments: null,
     purchasedAt: null,
+    billDate: null,
     outcome: null,
     needsReview: false,
     reason: null,
@@ -295,6 +296,20 @@ describe('planEntries', () => {
       [],
     );
     expect(plan([bank('m', '-20.00', { occurredAt: from })])).toHaveLength(1);
+  });
+
+  it('uses the invoice, not the day of the purchase, to know if a card movement counts', () => {
+    const purchase = (id: string, day: string, bill: string) =>
+      card(id, '-20.00', { occurredAt: at(day), billDate: at(bill) });
+
+    expect(
+      byId(
+        plan([
+          purchase('january-bill', '2026-12-22', '2027-01-04'),
+          purchase('december-bill', '2026-11-28', '2026-12-04'),
+        ]),
+      ),
+    ).toEqual({ 'january-bill': 'COUNTED PURCHASE' });
   });
 
   it('returns nothing when run again over its own result', () => {

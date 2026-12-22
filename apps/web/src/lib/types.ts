@@ -39,6 +39,8 @@ export interface Transaction {
   occurredAt: string;
   installmentNumber: number | null;
   totalInstallments: number | null;
+  /** Dia da compra no cartão, quando o lançamento conta no mês da fatura. */
+  purchasedAt: string | null;
 }
 export interface TransactionPage {
   items: Transaction[];
@@ -127,7 +129,7 @@ export interface BankBill {
 }
 export interface BankActivation {
   startDate: string;
-  bills: (BankBill & { looksLikeInvoice: boolean })[];
+  bills: (BankBill & { looksLikeInvoice: boolean; paid: boolean })[];
 }
 export interface BankCommitments {
   months: { month: number; year: number; total: string }[];

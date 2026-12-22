@@ -4,6 +4,8 @@ export interface TransactionBankInfo {
   accountId: string;
   installmentNumber: number | null;
   totalInstallments: number | null;
+  /** Dia da compra, quando o lançamento conta em outro dia, o da fatura. */
+  purchasedAt: Date | null;
 }
 
 export class TransactionEntity {

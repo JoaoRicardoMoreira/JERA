@@ -9,7 +9,7 @@ import { suggestCategory } from './category-map';
 import { applyEntries, createEntry, ENTRIES_TIMEOUT_MS } from './entries.repository';
 import { loadCandidates } from './entry-candidates';
 import { lockActiveCategories, resolveCategories } from './entry-categories';
-import { lockEntries, undoEntry } from './entry-links';
+import { countsOn, lockEntries, undoEntry } from './entry-links';
 import { Candidate, directionOf } from './match-existing';
 import { merchantKey } from './merchant-key';
 
@@ -64,7 +64,7 @@ export class DecisionsRepository {
         const movement = await findMovement(tx, owner, movementId);
         const sync = await tx.bankSync.findUnique({ where: { userId } });
 
-        if (!sync?.entriesFrom || movement.occurredAt < sync.entriesFrom) {
+        if (!sync?.entriesFrom || countsOn(movement) < sync.entriesFrom) {
           throw new BadRequestException({
             code: 'BANK_MOVEMENT_BEFORE_START',
             message: 'Este movimento é anterior aos lançamentos automáticos.',
@@ -203,10 +203,11 @@ async function count(
   };
 }
 
-const toEntryInput = ({ amount, description, occurredAt }: BankMovement) => ({
+const toEntryInput = ({ amount, description, occurredAt, billDate }: BankMovement) => ({
   amount: amount.toFixed(2),
   description,
   occurredAt,
+  billDate,
 });
 
 async function findMovement(

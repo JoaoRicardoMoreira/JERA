@@ -548,6 +548,7 @@ model BankMovement {
   installmentNumber Int?                 @map("installment_number")
   totalInstallments Int?                 @map("total_installments")
   purchasedAt       DateTime?            @map("purchased_at")
+  billDate          DateTime?            @map("bill_date")
   missingSince      DateTime?            @map("missing_since")
   removedAt         DateTime?            @map("removed_at")
   isPersonTransfer  Boolean              @default(false) @map("is_person_transfer")

@@ -4,7 +4,7 @@ import { PayableOrigin, PayableStatus, Prisma, TransactionType } from '@prisma/c
 import { PrismaService } from '../../../database/prisma.service';
 import { loadCandidates } from './entry-candidates';
 import { lockActiveCategories, resolveCategories } from './entry-categories';
-import { entryDate, lockEntries, undoEntry } from './entry-links';
+import { countsOn, entryDate, lockEntries, undoEntry } from './entry-links';
 import { Candidate, directionOf } from './match-existing';
 import { EntryMovement, LearnedRule, planEntries, Verdict } from './plan-entries';
 
@@ -49,7 +49,7 @@ export async function applyEntries(tx: Tx, userId: string): Promise<EntriesSumma
   const dates = movements
     .filter(
       (movement) =>
-        movement.occurredAt >= from &&
+        countsOn(movement) >= from &&
         !movement.decidedByUser &&
         (movement.outcome === null || movement.needsReview),
     )
@@ -164,7 +164,7 @@ async function saveVerdicts(
 export async function createEntry(
   tx: Tx,
   userId: string,
-  movement: Pick<EntryMovement, 'amount' | 'description' | 'occurredAt'>,
+  movement: Pick<EntryMovement, 'amount' | 'description' | 'occurredAt' | 'billDate'>,
   { link, categoryId }: { link?: Candidate; categoryId: string | null },
 ): Promise<Prisma.BankMovementUncheckedUpdateInput> {
   if (link?.kind === 'TRANSACTION') {
@@ -178,7 +178,7 @@ export async function createEntry(
       type:
         directionOf(movement.amount) === 'IN' ? TransactionType.INCOME : TransactionType.EXPENSE,
       amount: new Prisma.Decimal(movement.amount).abs(),
-      occurredAt: entryDate(movement.occurredAt),
+      occurredAt: entryDate(movement),
       description: bill?.description?.trim() || movement.description,
       categoryId: bill ? bill.categoryId : categoryId,
     },

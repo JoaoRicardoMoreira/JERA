@@ -10,6 +10,7 @@ import {
 } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
+import { chargedOnInvoice } from '../bank-sync/entries/entry-links';
 import {
   CycleClosingDto,
   CycleEventDto,
@@ -90,10 +91,12 @@ export class CyclesService {
         this.prisma.payable.findMany({
           where: {
             userId,
-            competenceMonth: period.month,
-            competenceYear: period.year,
             deletedAt: null,
             status: { not: PayableStatus.CANCELLED },
+            OR: [
+              { competenceMonth: period.month, competenceYear: period.year },
+              chargedOnInvoice({ gte: start, lt: end }),
+            ],
           },
           include: {
             category: { select: { name: true } },
@@ -120,8 +123,16 @@ export class CyclesService {
       amount: Number(item.amount),
     }));
     // A conta paga conta pelo lançamento, no mês em que ele caiu, que pode não ser o da competência.
+    const settled = (item: (typeof payables)[number]) =>
+      item.transaction !== null && !item.transaction.deletedAt;
+    const settledRecurrenceIds = new Set(
+      payables.filter(settled).flatMap((item) => item.recurrenceId ?? []),
+    );
     payables
-      .filter((item) => !item.transaction || item.transaction.deletedAt)
+      .filter(
+        (item) =>
+          !settled(item) && !(item.recurrenceId && settledRecurrenceIds.has(item.recurrenceId)),
+      )
       .forEach((item) =>
         events.push({
           id: `payable:${item.id}`,

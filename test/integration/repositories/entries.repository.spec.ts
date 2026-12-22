@@ -365,6 +365,23 @@ describeWithTestDatabase('EntriesRepository integration', () => {
       expect(updated.amount.toFixed(2)).toBe('120.00');
     });
 
+    it('moves the entry to the invoice month, and keeps it when the bank stops telling it', async () => {
+      const dates = async () =>
+        (await mine()).map(({ occurredAt }) => occurredAt.toISOString().slice(0, 10));
+      await sync([movementData('a')]);
+      expect(await dates()).toEqual(['2027-01-10']);
+
+      const billDate = new Date('2027-02-04T12:00:00.000Z');
+      await sync([movementData('a', { billDate })]);
+      expect(await dates()).toEqual(['2027-02-04']);
+
+      await sync([movementData('a', { status: 'PENDING' })]);
+      expect(await dates()).toEqual(['2027-02-04']);
+
+      await sync([movementData('a', { billDate: new Date('2027-02-10T12:00:00.000Z') })]);
+      expect(await dates()).toEqual(['2027-02-10']);
+    });
+
     it('undoes a movement that is gone and brings it back', async () => {
       const bill = await createTestPayable(prisma, userId);
       const status = async () =>

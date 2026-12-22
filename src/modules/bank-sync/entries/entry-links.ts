@@ -1,6 +1,6 @@
 import { Prisma, TransactionType } from '@prisma/client';
 
-import { saoPauloDay } from '../../../common/utils/sao-paulo-date.util';
+import { saoPauloDay, saoPauloDayStart } from '../../../common/utils/sao-paulo-date.util';
 import { MovementData } from '../pluggy/pluggy.mapper';
 import { directionOf } from './match-existing';
 
@@ -13,9 +13,14 @@ export const NO_DESTINATION = {
   decidedByUser: false,
 } as const;
 
+type Dated = Pick<MovementData, 'occurredAt' | 'billDate'>;
+
+/** Quando o movimento pesa no mês: no cartão, é a fatura, e não o dia da compra. */
+export const countsOn = ({ occurredAt, billDate }: Dated): Date => billDate ?? occurredAt;
+
 /** Lançamentos guardam o dia ao meio-dia UTC, venha ele do banco ou da pessoa. */
-export const entryDate = (occurredAt: Date): Date =>
-  new Date(`${saoPauloDay(occurredAt)}T12:00:00.000Z`);
+export const entryDate = (movement: Dated): Date =>
+  new Date(`${saoPauloDay(countsOn(movement))}T12:00:00.000Z`);
 
 const absolute = (amount: string) => new Prisma.Decimal(amount).abs();
 
@@ -88,7 +93,7 @@ export async function refreshEntry(
     data.description = now.description;
   }
 
-  const [oldDate, newDate] = [entryDate(before.occurredAt), entryDate(now.occurredAt)];
+  const [oldDate, newDate] = [entryDate(before), entryDate(now)];
 
   if (oldDate.getTime() !== newDate.getTime() && entry.occurredAt.getTime() === oldDate.getTime()) {
     data.occurredAt = newDate;
@@ -99,7 +104,17 @@ export async function refreshEntry(
   }
 }
 
-const BILL_WINDOW_MS = 5 * 24 * 60 * 60 * 1000;
+/**
+ * Contas recorrentes cobradas no cartão que pesam no período pela fatura. A cobrança seguinte só cai
+ * na próxima fatura, então a recorrência não deve ser prevista de novo no mesmo mês.
+ */
+export const chargedOnInvoice = (period: { gte: Date; lt: Date }): Prisma.PayableWhereInput => ({
+  recurrenceId: { not: null },
+  transaction: { deletedAt: null, occurredAt: period, bankMovement: { billDate: { not: null } } },
+});
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const BILL_WINDOW_MS = 5 * DAY_MS;
 
 /**
  * Lançamento que o banco já trouxe para uma conta ou receita que a pessoa está resolvendo à mão;
@@ -116,31 +131,36 @@ export async function claimImportedEntry(
     categoryId: string | null;
   },
 ): Promise<string | null> {
-  const day = new Date(`${bill.date.toISOString().slice(0, 10)}T12:00:00.000Z`).getTime();
+  const day = saoPauloDayStart(bill.date.toISOString().slice(0, 10)).getTime();
   const found = await tx.bankMovement.findMany({
     where: {
       createdEntry: true,
       payableId: null,
       executionId: null,
+      // A conta é comparada com o dia da compra: no cartão, o lançamento fica na data da fatura.
+      occurredAt: {
+        gte: new Date(day - BILL_WINDOW_MS),
+        lt: new Date(day + BILL_WINDOW_MS + DAY_MS),
+      },
       transaction: {
         userId,
         type: bill.type,
         amount: bill.amount,
         deletedAt: null,
-        occurredAt: { gte: new Date(day - BILL_WINDOW_MS), lte: new Date(day + BILL_WINDOW_MS) },
         payable: null,
         recurrenceExecution: null,
       },
     },
     select: {
       id: true,
+      occurredAt: true,
       decidedByUser: true,
-      transaction: { select: { id: true, occurredAt: true } },
+      transaction: { select: { id: true } },
     },
     orderBy: { id: 'asc' },
   });
-  const distance = (item: (typeof found)[number]) =>
-    Math.abs((item.transaction?.occurredAt.getTime() ?? 0) - day);
+  const distance = ({ occurredAt }: (typeof found)[number]) =>
+    Math.abs(saoPauloDayStart(saoPauloDay(occurredAt)).getTime() - day);
   const [nearest] = found.sort((a, b) => distance(a) - distance(b));
 
   if (!nearest?.transaction) {

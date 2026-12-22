@@ -40,6 +40,9 @@ export function BankMovements({
           <h2 ref={heading} tabIndex={-1}>
             {account.name}
           </h2>
+          {account.type === 'CREDIT' && (
+            <p className="muted">Compras da fatura que vence neste mês</p>
+          )}
         </div>
         {count !== undefined && (
           <span role="status">
@@ -57,7 +60,11 @@ export function BankMovements({
       )}
       {waiting && <p className="list-message">Carregando movimentos...</p>}
       {count === 0 && !waiting && !query.error && (
-        <p className="list-message">Nenhum movimento neste mês</p>
+        <p className="list-message">
+          {account.type === 'CREDIT'
+            ? 'Nenhuma compra na fatura deste mês'
+            : 'Nenhum movimento neste mês'}
+        </p>
       )}
       {Boolean(count) && (
         <div className="transaction-results" aria-busy={query.isPlaceholderData}>

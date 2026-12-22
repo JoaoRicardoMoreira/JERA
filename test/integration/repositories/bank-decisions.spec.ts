@@ -91,6 +91,7 @@ describeWithTestDatabase('Bank activation and decisions', () => {
           amount: '50.00',
           dueDate: new Date('2027-01-08T12:00:00.000Z'),
           looksLikeInvoice: true,
+          paid: false,
         },
         expect.objectContaining({ kind: 'PAYABLE', id: single.id, looksLikeInvoice: false }),
       ]);
@@ -133,6 +134,48 @@ describeWithTestDatabase('Bank activation and decisions', () => {
         'PENDING',
       ]);
       expect((await active()).map(({ amount }) => Number(amount))).toEqual([7]);
+    });
+
+    it('takes out the marked invoice that was already paid by hand', async () => {
+      const payables = new PayablesService(prisma);
+      const invoice = await createTestRecurrence(prisma, { userId, amount: '900.00' });
+      const recurring = await createTestPayable(prisma, userId, {
+        recurrenceId: invoice.id,
+        amount: '900.00',
+      });
+      const single = await createTestPayable(prisma, userId, {
+        description: 'Fatura avulsa',
+        amount: '300.00',
+        dueDate: new Date('2027-01-04T12:00:00.000Z'),
+      });
+      const rent = await createTestPayable(prisma, userId, { amount: '50.00' });
+      const before = await createTestPayable(prisma, userId, {
+        amount: '700.00',
+        dueDate: new Date('2026-12-04T12:00:00.000Z'),
+      });
+      for (const { id } of [recurring, single, rent, before]) {
+        await payables.markPaid(userId, id);
+      }
+      await bank.add('purchase', {
+        accountId: bank.card.id,
+        amount: '-7.00',
+        occurredAt: new Date('2026-12-22T15:00:00.000Z'),
+        billDate: new Date('2027-01-04T12:00:00.000Z'),
+      });
+
+      expect((await activation.findBills(settings)).map(({ id, paid }) => [id, paid])).toEqual([
+        [invoice.id, false],
+        [single.id, true],
+        [rent.id, true],
+      ]);
+      await activation.activate(settings, { recurrenceIds: [invoice.id], payableIds: [single.id] });
+
+      expect((await active()).map(({ amount }) => Number(amount))).toEqual([7, 50, 700]);
+      expect(await prisma.payable.findUnique({ where: { id: single.id } })).toMatchObject({
+        status: 'CANCELLED',
+        paidAt: null,
+        transactionId: null,
+      });
     });
 
     it('refuses a second activation and bills of someone else', async () => {
@@ -237,6 +280,22 @@ describeWithTestDatabase('Bank activation and decisions', () => {
     });
     expect(await prisma.bankRule.findMany()).toEqual([
       expect.objectContaining({ merchantKey: 'loja exemplo', action: 'COUNT' }),
+    ]);
+  });
+
+  it('accepts an answer about a December purchase of the January invoice', async () => {
+    await bank.add('a', {
+      accountId: bank.card.id,
+      occurredAt: new Date('2026-12-22T15:00:00.000Z'),
+      billDate: new Date('2027-01-04T12:00:00.000Z'),
+    });
+    await entries.apply(userId);
+
+    await decide('a', { action: 'IGNORE' });
+    await decide('a', { action: 'COUNT' });
+
+    expect((await active()).map(({ occurredAt }) => occurredAt)).toEqual([
+      new Date('2027-01-04T12:00:00.000Z'),
     ]);
   });
 
