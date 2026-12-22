@@ -1,4 +1,4 @@
-import { toInvestments } from '../investments/bank-investment.mapper';
+import { findAnswered, toInvestments } from '../investments/bank-investment.mapper';
 import { PluggyAccount, PluggyInvestment } from '../pluggy/pluggy.types';
 
 const reserve = (name: string, amounts: number[], index?: number) => ({
@@ -28,7 +28,31 @@ const cdb = (id: string, overrides: Partial<PluggyInvestment> = {}): PluggyInves
   ...overrides,
 });
 
+describe('findAnswered', () => {
+  const box = account([reserve('Viagem', [10])]);
+  const silent = { ...box, bankData: { reservedBalances: null } };
+
+  it('tells an empty list from no answer', () => {
+    expect(findAnswered([account([])], [cdb('a')])).toEqual({ reserves: true, investments: true });
+    expect(findAnswered([silent], [])).toEqual({ reserves: false, investments: false });
+  });
+
+  it('does not trust a savings box without its balance, nor late data', () => {
+    const late = { isUpdated: false };
+
+    expect(findAnswered([account([reserve('Viagem', [])])], []).reserves).toBe(false);
+    expect(findAnswered([box], [cdb('a')], { accounts: late, investments: late })).toEqual({
+      reserves: false,
+      investments: false,
+    });
+  });
+});
+
 describe('toInvestments', () => {
+  it('leaves out a savings box that came without its balance', () => {
+    expect(toInvestments([account([reserve('Viagem', [])])], [])).toEqual([]);
+  });
+
   it('reads a savings box inside the account, without guessing what was invested', () => {
     expect(toInvestments([account([reserve('Viagem', [150.1, 0.2], 1.2)])], [])).toEqual([
       {

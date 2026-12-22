@@ -58,13 +58,14 @@ export class InvestmentsService implements InvestmentService {
     userId: string,
     query: InvestmentQueryDto,
   ): Promise<InvestmentOverviewResponseDto> {
-    let [config, contributions, positions, flows] = await Promise.all([
+    const [initialConfig, typed, positions, flows] = await Promise.all([
       this.investmentsRepository.getOrCreateConfig(userId),
       this.investmentsRepository.findContributionsByUserId(userId),
       this.bankInvestments.findPositions(userId),
       this.contributionsService.list(userId),
     ]);
-    contributions = await this.ensureContributionRates(userId, contributions);
+    let config = initialConfig;
+    const contributions = await this.ensureContributionRates(userId, typed);
     const latestContribution = this.latestContribution(contributions);
     const projectedMonthlyRate = latestContribution?.selicAnnualRatePercent
       ? InvestmentMapper.monthlyEquivalentPercent(latestContribution.selicAnnualRatePercent)
@@ -158,7 +159,7 @@ export class InvestmentsService implements InvestmentService {
         .map(InvestmentMapper.toBankPositionResponse),
       manual: {
         counted: !positions.length || includeManual,
-        included: includeManual,
+        included: positions.length > 0 && includeManual,
         value: (lastMonth
           ? this.manualValueAt(contributions, lastMonth)
           : new Prisma.Decimal(0)

@@ -4,8 +4,9 @@ import { FinancialGoalStatus, Prisma } from '@prisma/client';
 
 import { saoPauloDay } from '../../../common/utils/sao-paulo-date.util';
 import { PrismaService } from '../../../database/prisma.service';
+import { ENTRIES_TIMEOUT_MS } from '../entries/entries.repository';
 import { lockEntries } from '../entries/entry-links';
-import { InvestmentData } from './bank-investment.mapper';
+import { Answered, InvestmentData, RESERVE_KIND } from './bank-investment.mapper';
 import { BankOwner, settleGoals } from './linked-goals';
 
 const SAVE_TIMEOUT_MS = 30_000;
@@ -14,17 +15,21 @@ const SAVE_TIMEOUT_MS = 30_000;
 export class BankInvestmentsRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Grava o que o banco informou agora, guarda o saldo do mês e revê as metas ligadas. */
+  /**
+   * Grava o que o banco informou agora, guarda o saldo do mês e revê as metas ligadas.
+   * `unconfirmed` conta os investimentos com saldo sobre os quais o banco não respondeu.
+   */
   async save(
     owner: BankOwner,
     connectionId: string,
     items: InvestmentData[],
     now: Date,
-  ): Promise<void> {
+    answered: Answered,
+  ): Promise<{ unconfirmed: number }> {
     const today = saoPauloDay(now);
     const [year, month] = today.split('-').map(Number);
 
-    await this.prisma.$transaction(
+    return this.prisma.$transaction(
       async (tx) => {
         await lockEntries(tx, owner.userId);
         const stored = await tx.bankInvestment.findMany({ where: { connectionId } });
@@ -52,7 +57,11 @@ export class BankInvestmentsRepository {
         await tx.bankInvestment.createMany({ data: created });
 
         // Uma resposta incompleta do banco não pode zerar o saldo: só vale se repetir em outro dia.
-        for (const { id, missingSince } of stored.filter(({ key }) => !incoming.has(key))) {
+        const missing = stored.filter(({ key }) => !incoming.has(key));
+        const isAnswered = ({ kind }: { kind: string }) =>
+          kind === RESERVE_KIND ? answered.reserves : answered.investments;
+
+        for (const { id, missingSince } of missing.filter(isAnswered)) {
           if (!missingSince) {
             await tx.bankInvestment.update({ where: { id }, data: { missingSince: now } });
           } else if (saoPauloDay(missingSince) !== today) {
@@ -71,6 +80,11 @@ export class BankInvestmentsRepository {
           data: known.map((item) => ({ ...item, year, month })),
         });
         await settleGoals(tx, owner);
+
+        return {
+          unconfirmed: missing.filter((row) => !isAnswered(row) && row.balance.greaterThan(0))
+            .length,
+        };
       },
       { timeout: SAVE_TIMEOUT_MS },
     );
@@ -80,48 +94,52 @@ export class BankInvestmentsRepository {
   async linkGoal(owner: BankOwner, investmentId: string, goalId: string | null): Promise<void> {
     const { userId, itemIds } = owner;
 
-    await this.prisma.$transaction(async (tx) => {
-      await lockEntries(tx, userId);
-      const investment = await tx.bankInvestment.findFirst({
-        where: { id: investmentId, connection: { userId, itemId: { in: itemIds } } },
-        select: { financialGoalId: true },
-      });
-
-      if (!investment) {
-        throw new NotFoundException({
-          code: 'BANK_INVESTMENT_NOT_FOUND',
-          message: 'Investimento não encontrado.',
-        });
-      }
-
-      if (goalId) {
-        const available = await tx.financialGoal.count({
-          where: {
-            id: goalId,
-            userId,
-            deletedAt: null,
-            status: { not: FinancialGoalStatus.CANCELLED },
-          },
+    // Uma busca em andamento segura a trava; a escolha espera por ela em vez de falhar.
+    await this.prisma.$transaction(
+      async (tx) => {
+        await lockEntries(tx, userId);
+        const investment = await tx.bankInvestment.findFirst({
+          where: { id: investmentId, connection: { userId, itemId: { in: itemIds } } },
+          select: { financialGoalId: true },
         });
 
-        if (!available) {
-          throw new BadRequestException({
-            code: 'FINANCIAL_GOAL_NOT_AVAILABLE',
-            message: 'Esta meta não está mais disponível. Escolha outra.',
+        if (!investment) {
+          throw new NotFoundException({
+            code: 'BANK_INVESTMENT_NOT_FOUND',
+            message: 'Investimento não encontrado.',
           });
         }
-      }
 
-      await tx.bankInvestment.update({
-        where: { id: investmentId },
-        data: { financialGoalId: goalId },
-      });
+        if (goalId) {
+          const available = await tx.financialGoal.count({
+            where: {
+              id: goalId,
+              userId,
+              deletedAt: null,
+              status: { not: FinancialGoalStatus.CANCELLED },
+            },
+          });
 
-      for (const id of new Set([investment.financialGoalId, goalId])) {
-        if (id) {
-          await settleGoals(tx, owner, id);
+          if (!available) {
+            throw new BadRequestException({
+              code: 'FINANCIAL_GOAL_NOT_AVAILABLE',
+              message: 'Esta meta não está mais disponível. Escolha outra.',
+            });
+          }
         }
-      }
-    });
+
+        await tx.bankInvestment.update({
+          where: { id: investmentId },
+          data: { financialGoalId: goalId },
+        });
+
+        for (const id of new Set([investment.financialGoalId, goalId])) {
+          if (id) {
+            await settleGoals(tx, owner, id);
+          }
+        }
+      },
+      { timeout: ENTRIES_TIMEOUT_MS },
+    );
   }
 }

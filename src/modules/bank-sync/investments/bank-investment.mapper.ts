@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 
 import { normalizeText } from '../../../common/utils/text.util';
-import { PluggyAccount, PluggyInvestment } from '../pluggy/pluggy.types';
+import { PluggyAccount, PluggyInvestment, PluggyItem, PluggyReserve } from '../pluggy/pluggy.types';
 
 export const RESERVE_KIND = 'RESERVE';
 
@@ -16,6 +16,30 @@ export interface InvestmentData {
   investedAmount: string | null;
   rate: string | null;
   rateType: string | null;
+}
+
+/** Do que o banco falou nesta busca. O que falta em uma parte sem resposta não foi resgatado. */
+export interface Answered {
+  reserves: boolean;
+  investments: boolean;
+}
+
+export function findAnswered(
+  accounts: PluggyAccount[],
+  investments: PluggyInvestment[],
+  status?: PluggyItem['statusDetail'],
+): Answered {
+  const reserves = accounts.flatMap(({ bankData }) => bankData?.reservedBalances ?? []);
+
+  return {
+    // Lista vazia é "não tem cofrinho"; sem a lista, o banco não disse nada.
+    reserves:
+      accounts.some(({ bankData }) => bankData?.reservedBalances) &&
+      reserves.every(hasBalance) &&
+      status?.accounts?.isUpdated !== false,
+    // O que foi resgatado continua vindo, com saldo zero: lista vazia não prova resgate.
+    investments: investments.length > 0 && status?.investments?.isUpdated !== false,
+  };
 }
 
 /** Cofrinhos das contas e investimentos do banco, com os depósitos iguais somados em um só. */
@@ -37,7 +61,7 @@ export function toInvestments(
 }
 
 function readReserves(account: PluggyAccount): InvestmentData[] {
-  return (account.bankData?.reservedBalances ?? []).map((reserve) => {
+  return (account.bankData?.reservedBalances ?? []).filter(hasBalance).map((reserve) => {
     const amounts = reserve.availableAmounts ?? [];
     const name = fit(reserve.name?.trim() || 'Reserva', 160);
     const { indexer, postFixedIndexerPercentage } =
@@ -90,6 +114,7 @@ const merge = (group: InvestmentData, item: InvestmentData): InvestmentData => (
       : sum([group.investedAmount, item.investedAmount]),
 });
 
+const hasBalance = ({ availableAmounts }: PluggyReserve) => Boolean(availableAmounts?.length);
 const inReais = ({ currencyCode }: PluggyInvestment) => !currencyCode || currencyCode === 'BRL';
 const toKey = (...[kind, ...parts]: string[]) =>
   fit([kind, ...parts.map((part) => normalizeText(part))].join('|'), 255);

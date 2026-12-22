@@ -72,8 +72,10 @@ export default function Page() {
   }, [timeline]);
 
   const positions = data?.bankPositions || [];
-  const fromBank = positions.length > 0;
-  const manualCounted = data?.manual.counted ?? true;
+  // A API pode ser publicada depois da tela; sem `manual`, vale a tela sem banco.
+  const manualCounted = data?.manual?.counted ?? true;
+  // Com todos os saldos zerados, a lista fica vazia, mas a escolha sobre os digitados continua.
+  const fromBank = positions.length > 0 || !manualCounted || Boolean(data?.manual?.included);
   const inBanks = (inGoals: boolean) =>
     positions
       .filter((position) => Boolean(position.financialGoalId) === inGoals)
@@ -176,7 +178,9 @@ export default function Page() {
           </div>
         </section>
 
-        {fromBank && <BankPositions positions={positions} goals={financeData.financialGoals} />}
+        {positions.length > 0 && (
+          <BankPositions positions={positions} goals={financeData.financialGoals} />
+        )}
 
         <article className="investment-chart-panel">
           <header>
@@ -277,7 +281,7 @@ export default function Page() {
             <div className="manual-choice">
               <p>
                 {manualCounted
-                  ? `Somados ao patrimônio: ${showMoney(data?.manual.value || 0)}. Se este dinheiro já aparece nos bancos, pare de somar para não contar duas vezes.`
+                  ? `Somados ao patrimônio: ${showMoney(data?.manual?.value || 0)}. Se este dinheiro já aparece nos bancos, pare de somar para não contar duas vezes.`
                   : 'Não somam ao patrimônio, porque os bancos já informam o saldo real. Some só se este dinheiro estiver em um banco não conectado.'}
               </p>
               <button

@@ -55,7 +55,10 @@ describeWithTestDatabase('Contributions and balances from the bank', () => {
   });
 
   const save = (...items: InvestmentData[]) =>
-    repository.save(owner, bank.connectionId, items, new Date(NOW));
+    repository.save(owner, bank.connectionId, items, new Date(NOW), {
+      reserves: true,
+      investments: true,
+    });
   const typed = (amount: string, day: string) =>
     prisma.investmentContribution.create({
       data: {
@@ -133,7 +136,23 @@ describeWithTestDatabase('Contributions and balances from the bank', () => {
     expect([await total(12, 2026), await total(1, 2027)]).toEqual(['80.00', '300.00']);
 
     await prisma.investmentConfig.create({ data: { userId, includeManual: true } });
-    expect(await total(1, 2027)).toBe('600.00');
+    expect(await total(1, 2027)).toBe('300.00');
+  });
+
+  it('pairs a typed contribution with the statement even when the bank has no investments', async () => {
+    await typed('300.00', '2027-01-31');
+    await typed('300.00', '2027-01-10');
+    await typed('45.00', '2027-01-10');
+    await bank.add('in', {
+      ...saved,
+      amount: '-300.00',
+      occurredAt: new Date('2027-02-01T15:00:00.000Z'),
+    });
+    const total = async (month: number) =>
+      (await services.dashboard.getMonthlySummary(userId, { month, year: 2027 })).totalInvestment;
+
+    // O aporte do dia 31 é o do extrato, no dia 1º; os outros dois só foram digitados.
+    expect([await total(1), await total(2)]).toEqual(['345.00', '300.00']);
   });
 
   it('shows the balance of the bank, and the typed ones only for months before it', async () => {
@@ -158,6 +177,23 @@ describeWithTestDatabase('Contributions and balances from the bank', () => {
     expect((await services.investments.getOverview(userId, JANUARY)).patrimonioFinal).toBe(
       '640.00',
     );
+  });
+
+  it('still tells that typed contributions are left out when every balance is zero', async () => {
+    await typed('100.00', '2026-11-01');
+    await save(box('Viagem', '500.00'));
+    await save(box('Viagem', '0.00'));
+    const manual = async () => {
+      const overview = await services.investments.getOverview(userId, JANUARY);
+      return [overview.bankPositions.length, overview.manual.counted, overview.manual.included];
+    };
+
+    expect(await manual()).toEqual([0, false, false]);
+    await services.investments.setIncludeManual(userId, true);
+    expect(await manual()).toEqual([0, true, true]);
+
+    const { investments } = createMoneyServices(prisma, userId, []);
+    expect((await investments.getOverview(userId, JANUARY)).manual.included).toBe(false);
   });
 
   it('counts each investment in one place only', async () => {
@@ -211,7 +247,8 @@ describeWithTestDatabase('Contributions and balances from the bank', () => {
       return [totalInvestment, totalGoalContribution];
     };
 
-    expect(await totals()).toEqual(['85.00', '60.00']);
+    // Antes de ligar, o aporte digitado na meta já diz para onde foi o dinheiro do extrato.
+    expect(await totals()).toEqual(['25.00', '60.00']);
     await link('Reserva Extra', goal.id);
     expect(await totals()).toEqual(['25.00', '60.00']);
   });

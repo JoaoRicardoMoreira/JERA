@@ -29,12 +29,6 @@ export interface BankContribution {
   description: string;
 }
 
-export interface DateRange {
-  gte: Date;
-  lt: Date;
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 const RESERVE_TEXT = /^dinheiro (?:reservado|retirado) (.+)$/;
 
 /** O que o resto do app lê dos investimentos do banco. Vazio para quem não tem banco conectado. */
@@ -70,7 +64,7 @@ export class BankInvestmentsReader {
     }));
   }
 
-  async findContributions(userId: string, range?: DateRange): Promise<BankContribution[]> {
+  async findContributions(userId: string): Promise<BankContribution[]> {
     const connection = this.connectionOf(userId);
 
     if (!connection) {
@@ -83,12 +77,8 @@ export class BankInvestmentsReader {
         reason: 'INVESTMENT',
         removedAt: null,
         account: { connection },
-        // O dia em Brasília pode cair em outra data UTC; o corte exato é feito abaixo.
-        occurredAt: range && {
-          gte: new Date(range.gte.getTime() - DAY_MS),
-          lt: new Date(range.lt.getTime() + DAY_MS),
-        },
       },
+      orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
       select: {
         id: true,
         occurredAt: true,
@@ -99,15 +89,13 @@ export class BankInvestmentsReader {
       },
     });
 
-    return rows
-      .map(({ id, amount, description, account, ...dates }) => ({
-        id,
-        amount: amount.negated(),
-        description,
-        date: entryDate(dates),
-        connectionId: account.connectionId,
-      }))
-      .filter(({ date }) => !range || (date >= range.gte && date < range.lt));
+    return rows.map(({ id, amount, description, account, ...dates }) => ({
+      id,
+      amount: amount.negated(),
+      description,
+      date: entryDate(dates),
+      connectionId: account.connectionId,
+    }));
   }
 
   private connectionOf(userId: string): Prisma.BankConnectionWhereInput | null {

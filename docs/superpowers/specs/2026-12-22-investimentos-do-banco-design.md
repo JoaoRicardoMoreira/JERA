@@ -35,10 +35,14 @@ Conferido em três bancos reais, só com leitura:
    ser "não conta", com o motivo `INVESTMENT`. Resgate devolve o dinheiro ao saldo do mês.
 5. **Aportes digitados:** havendo investimento do banco, deixam de somar no patrimônio, porque quase sempre são o
    mesmo dinheiro. Um botão volta a somá-los, para quem tem dinheiro em banco não conectado. No saldo dos meses
-   anteriores aos lançamentos automáticos, continuam valendo.
+   anteriores aos lançamentos automáticos, continuam valendo. No saldo do mês, um aporte digitado com o mesmo
+   valor de um movimento do extrato, a até 5 dias dele, é o mesmo dinheiro e sai uma vez só. Se foi digitado em
+   uma meta, o movimento conta para ela.
 6. **Histórico:** cada busca guarda o saldo do mês. Antes do primeiro mês guardado, o gráfico usa os aportes digitados.
 7. **Sumiço:** o que deixa de vir mantém o saldo por um dia; se faltar de novo em outro dia, vai a zero.
-   É a mesma regra dos movimentos.
+   É a mesma regra dos movimentos. Isso só vale quando o banco respondeu: lista vazia de cofrinhos é resposta;
+   lista ausente, cofrinho sem valor, dado atrasado e lista vazia de investimentos não são. Nesses casos o saldo
+   fica como estava, e o app avisa que o banco não atualizou.
 8. Saldo é o líquido, já sem imposto. Só reais.
 
 ## Abordagens consideradas

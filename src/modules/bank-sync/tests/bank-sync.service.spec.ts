@@ -68,6 +68,7 @@ describe('BankSyncService', () => {
     session.getAccounts.mockResolvedValue([account]);
     session.getTransactions.mockResolvedValue([transaction]);
     session.getInvestments.mockResolvedValue([]);
+    investments.save.mockResolvedValue({ unconfirmed: 0 });
     repository.claim.mockResolvedValue(true);
     repository.saveConnection.mockResolvedValue({ id: 'connection-1' });
     repository.findAccountSync.mockResolvedValue(null);
@@ -343,7 +344,17 @@ describe('BankSyncService', () => {
           expect.objectContaining({ kind: 'FIXED_INCOME', balance: '50.00' }),
         ],
         NOW,
+        { reserves: true, investments: true },
       );
+    });
+
+    it('warns when the bank stops talking about money it had shown', async () => {
+      investments.save.mockResolvedValueOnce({ unconfirmed: 1 });
+
+      await service.run(settings);
+
+      expect(investments.save.mock.calls[0][4]).toEqual({ reserves: false, investments: false });
+      expect(lastSaved('item-1')).toEqual({ errorCode: 'UNAVAILABLE' });
     });
 
     it('keeps the statement and the previous balances when the bank does not answer', async () => {

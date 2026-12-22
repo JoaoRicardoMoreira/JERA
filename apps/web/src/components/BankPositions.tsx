@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useFinance } from '@/components/FinanceProvider';
 import { useBankAction } from '@/components/useBank';
 import { errorMessage, money } from '@/lib/api';
@@ -39,7 +39,7 @@ export function BankPositions({
       </header>
       <p className="muted bank-positions-hint">
         {goals.length ? (
-          'Escolha uma meta para ela acompanhar o saldo do banco, no lugar do valor digitado.'
+          'O dinheiro de uma meta está em um destes? Escolha a meta: ela passa a acompanhar o saldo do banco, e o valor digitado deixa de somar.'
         ) : (
           <>
             Para um cofrinho contar em uma meta, <Link href="/metas">crie a meta</Link> primeiro.
@@ -67,16 +67,22 @@ function PositionRow({ position, goals }: { position: BankPosition; goals: Finan
   const act = useBankAction();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [chosen, setChosen] = useState<string | null>(null);
   const { name, balance, investedAmount, financialGoalId } = position;
   const showMoney = (value: string | number) => (valuesVisible ? money(value) : 'R$ ••••••');
   const profit = Number(balance) - Number(investedAmount);
 
+  // Mostra a escolha até os dados novos chegarem, para ela não parecer desfeita.
+  useEffect(() => setChosen(null), [financialGoalId]);
+
   async function choose(goalId: string) {
     setSaving(true);
+    setChosen(goalId);
     setError('');
     try {
       await act(`/bank/investments/${position.id}`, 'PATCH', { financialGoalId: goalId || null });
     } catch (reason) {
+      setChosen(null);
       setError(errorMessage(reason, 'Não foi possível salvar sua escolha.'));
     } finally {
       setSaving(false);
@@ -101,7 +107,7 @@ function PositionRow({ position, goals }: { position: BankPosition; goals: Finan
         <small>Conta em</small>
         <select
           aria-label={`Onde ${name} conta`}
-          value={financialGoalId ?? ''}
+          value={chosen ?? financialGoalId ?? ''}
           disabled={saving}
           onChange={(event) => void choose(event.target.value)}
         >

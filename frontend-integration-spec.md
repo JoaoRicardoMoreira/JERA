@@ -939,7 +939,8 @@ interface InvestmentOverviewFromBank {
     rateType: string | null;
     financialGoalId: string | null; // meta que segue este saldo
   }[];
-  // aportes digitados: counted diz se somam no patrimonio; value e a estimativa pela Selic
+  // aportes digitados: counted diz se somam no patrimonio; included, se foi por escolha da pessoa,
+  // junto com o saldo do banco; value e a estimativa pela Selic
   manual: { counted: boolean; included: boolean; value: string };
 }
 ```

@@ -133,14 +133,14 @@ export default function GoalsPage() {
                       ? `Estimativa: ${date(goal.targetDate)}`
                       : `Faltam ${visibleMoney(goal.remainingAmount)}`}
                 </p>
-                {goal.bankSources.length > 0 && (
+                {goal.bankSources?.length > 0 && (
                   <p className="goal-bank-source">
                     Acompanha o saldo do banco: {goal.bankSources.join(', ')}.{' '}
                     <Link href="/investimentos">Alterar</Link>
                   </p>
                 )}
                 <footer>
-                  {goal.status !== 'COMPLETED' && !goal.bankSources.length && (
+                  {goal.status !== 'COMPLETED' && !goal.bankSources?.length && (
                     <button
                       className="goal-contribute-action"
                       onClick={() => openContribution(goal)}

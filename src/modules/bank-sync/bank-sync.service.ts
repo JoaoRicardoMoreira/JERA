@@ -4,7 +4,7 @@ import { saoPauloDay, saoPauloDayStart } from '../../common/utils/sao-paulo-date
 import { BankSyncRepository, ConnectionErrorCode, SyncErrorCode } from './bank-sync.repository';
 import { BankSyncSettings } from './bank-sync.settings';
 import { EntriesService } from './entries/entries.service';
-import { toInvestments } from './investments/bank-investment.mapper';
+import { findAnswered, toInvestments } from './investments/bank-investment.mapper';
 import { BankInvestmentsRepository } from './investments/bank-investments.repository';
 import { PluggyClient, PluggyError, PluggySession } from './pluggy/pluggy.client';
 import { toAccountData, toMovementData } from './pluggy/pluggy.mapper';
@@ -114,9 +114,20 @@ export class BankSyncService {
     }
 
     try {
-      const found = toInvestments(accounts, await session.getInvestments(itemId));
-      await this.investments.save(settings, connection.id, found, now);
+      const investments = await session.getInvestments(itemId);
+      const found = toInvestments(accounts, investments);
+      const { unconfirmed } = await this.investments.save(
+        settings,
+        connection.id,
+        found,
+        now,
+        findAnswered(accounts, investments, item.statusDetail),
+      );
       this.logger.log(`Investimentos atualizados: ${found.length} lidos.`);
+
+      if (unconfirmed) {
+        throw new PluggyError('UNAVAILABLE');
+      }
     } catch (error) {
       this.report('Falha ao atualizar os investimentos', error);
       failed = true;
