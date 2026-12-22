@@ -1,3 +1,5 @@
+import { BankInvestmentsReader } from '../../bank-sync/investments/bank-investments.reader';
+import { ContributionsService } from '../../contributions/contributions.service';
 import { InvestmentConfigEntity } from '../entities/investment-config.entity';
 import { InvestmentContributionEntity } from '../entities/investment-contribution.entity';
 import { InvestmentRepository } from '../interfaces/investment-repository.interface';
@@ -21,7 +23,7 @@ describe('InvestmentsService', () => {
       getOrCreateConfig: jest
         .fn()
         .mockResolvedValue(
-          new InvestmentConfigEntity('config-id', userId, '1.0000', now, now, null),
+          new InvestmentConfigEntity('config-id', userId, '1.0000', false, now, now, null),
         ),
       findContributionsByUserId: jest
         .fn()
@@ -58,6 +60,8 @@ describe('InvestmentsService', () => {
       repository,
       new InvestmentValidator(),
       selicRateProvider,
+      { list: async () => [] } as unknown as ContributionsService,
+      { findPositions: async () => [] } as unknown as BankInvestmentsReader,
     );
 
     const overview = await service.getOverview(userId, { month: 3, year: 2026 });
@@ -77,7 +81,7 @@ describe('InvestmentsService', () => {
       getOrCreateConfig: jest
         .fn()
         .mockResolvedValue(
-          new InvestmentConfigEntity('config-id', userId, '1.0000', now, now, null),
+          new InvestmentConfigEntity('config-id', userId, '1.0000', false, now, now, null),
         ),
       findContributionsByUserId: jest
         .fn()
@@ -101,6 +105,8 @@ describe('InvestmentsService', () => {
       repository,
       new InvestmentValidator(),
       selicRateProvider,
+      { list: async () => [] } as unknown as ContributionsService,
+      { findPositions: async () => [] } as unknown as BankInvestmentsReader,
     );
 
     const overview = await service.getOverview(userId, { month: 3, year: 2026 });
@@ -139,6 +145,7 @@ describe('InvestmentsService', () => {
             'config-id',
             userId,
             '1.1074',
+            false,
             contributedAt,
             contributedAt,
             null,
@@ -153,6 +160,8 @@ describe('InvestmentsService', () => {
       repository,
       new InvestmentValidator(),
       selicRateProvider,
+      { list: async () => [] } as unknown as ContributionsService,
+      { findPositions: async () => [] } as unknown as BankInvestmentsReader,
     );
 
     const result = await service.upsertContribution(userId, {
@@ -177,6 +186,8 @@ describe('InvestmentsService', () => {
       repository,
       new InvestmentValidator(),
       selicRateProvider,
+      { list: async () => [] } as unknown as ContributionsService,
+      { findPositions: async () => [] } as unknown as BankInvestmentsReader,
     );
 
     await expect(

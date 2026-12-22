@@ -6,12 +6,9 @@ import { BankSyncService } from '../../../src/modules/bank-sync/bank-sync.servic
 import { BankSyncSettings } from '../../../src/modules/bank-sync/bank-sync.settings';
 import { ActivationRepository } from '../../../src/modules/bank-sync/entries/activation.repository';
 import { EntriesRepository } from '../../../src/modules/bank-sync/entries/entries.repository';
+import { BankInvestmentsRepository } from '../../../src/modules/bank-sync/investments/bank-investments.repository';
 import { EntriesService } from '../../../src/modules/bank-sync/entries/entries.service';
 import { PluggyTransaction } from '../../../src/modules/bank-sync/pluggy/pluggy.types';
-import { CyclesService } from '../../../src/modules/cycles/cycles.service';
-import { DashboardRepositoryImpl } from '../../../src/modules/dashboard/dashboard.repository';
-import { DashboardServiceImpl } from '../../../src/modules/dashboard/dashboard.service';
-import { SettlementService } from '../../../src/modules/settlement/settlement.service';
 import { fakeDate } from '../helpers/bank';
 import {
   cleanupDatabase,
@@ -20,6 +17,7 @@ import {
   createTestUser,
   describeWithTestDatabase,
 } from '../helpers/database';
+import { createMoneyServices } from '../helpers/services';
 
 let nextId = 0;
 const transaction = (
@@ -124,15 +122,15 @@ describeWithTestDatabase('A month of bank entries', () => {
       }),
       getAccounts: async () => [account, card],
       getTransactions: async (accountId: string) => movements[accountId],
+      getInvestments: async () => [],
     };
     const sync = new BankSyncService(
       { authenticate: async () => session } as never,
       new BankSyncRepository(prisma),
       new EntriesService(new EntriesRepository(prisma)),
+      new BankInvestmentsRepository(prisma),
     );
-    const dashboard = new DashboardServiceImpl(new DashboardRepositoryImpl(prisma));
-    const cycles = new CyclesService(prisma);
-    const settlement = new SettlementService(prisma, dashboard);
+    const { dashboard, cycles, settlement } = createMoneyServices(prisma, userId);
     const totals = async (month: number) => {
       const period = { month, year: 2027 };
       const [summary, cycle] = await Promise.all([

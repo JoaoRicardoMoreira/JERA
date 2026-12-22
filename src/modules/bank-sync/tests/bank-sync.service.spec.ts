@@ -204,7 +204,7 @@ describe('BankSyncService', () => {
       partial({
         accounts: updated,
         transactions: updated,
-        identity: failed,
+        investments: failed,
         creditCards: failed,
       });
 

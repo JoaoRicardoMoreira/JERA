@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { PrismaModule } from '../../database/prisma.module';
+import { ContributionsModule } from '../contributions/contributions.module';
 import { DashboardController } from './dashboard.controller';
 import { DashboardRepositoryImpl } from './dashboard.repository';
 import { DashboardServiceImpl } from './dashboard.service';
@@ -9,7 +10,7 @@ import { DASHBOARD_SERVICE } from './interfaces/dashboard-service.interface';
 import { DashboardValidator } from './validators/dashboard.validator';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, ContributionsModule],
   controllers: [DashboardController],
   providers: [
     DashboardValidator,

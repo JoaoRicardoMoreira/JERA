@@ -1,10 +1,12 @@
+import { Prisma } from '@prisma/client';
+
 import { PrismaService } from '../../database/prisma.service';
+import { ContributionsService } from '../contributions/contributions.service';
 import { CyclesService } from './cycles.service';
 
 describe('CyclesService', () => {
-  const periodMonth = (args: {
-    where?: { occurredAt?: { gte?: Date }; contributedAt?: { gte?: Date } };
-  }) => (args.where?.occurredAt?.gte ?? args.where?.contributedAt?.gte)?.getUTCMonth() === 6;
+  const periodMonth = (args: { where?: { occurredAt?: { gte?: Date } } }) =>
+    args.where?.occurredAt?.gte?.getUTCMonth() === 6;
 
   function createService(processedRecurrences: { recurrenceId: string }[] = []) {
     const prisma = {
@@ -49,20 +51,6 @@ describe('CyclesService', () => {
       },
       recurrenceExecution: { findMany: jest.fn().mockResolvedValue(processedRecurrences) },
       payable: { findMany: jest.fn().mockResolvedValue([]) },
-      investmentContribution: {
-        findMany: jest.fn(async (args) =>
-          periodMonth(args)
-            ? [
-                {
-                  id: 'investment',
-                  amount: '100',
-                  contributedAt: new Date('2026-07-15T12:00:00.000Z'),
-                },
-              ]
-            : [],
-        ),
-      },
-      financialGoalContribution: { findMany: jest.fn().mockResolvedValue([]) },
       financialCycleReview: {
         findUnique: jest.fn().mockResolvedValue(null),
         upsert: jest.fn().mockResolvedValue({}),
@@ -71,8 +59,25 @@ describe('CyclesService', () => {
       financialGoal: { count: jest.fn().mockResolvedValue(0) },
       settlementJourney: { count: jest.fn().mockResolvedValue(0) },
     };
+    const contributions = {
+      list: async (_userId: string, { gte }: { gte: Date }) =>
+        gte.getUTCMonth() === 6
+          ? [
+              {
+                id: 'investment',
+                amount: new Prisma.Decimal(100),
+                date: new Date('2026-07-15T12:00:00.000Z'),
+                goal: null,
+                description: null,
+              },
+            ]
+          : [],
+    };
     return {
-      service: new CyclesService(prisma as unknown as PrismaService),
+      service: new CyclesService(
+        prisma as unknown as PrismaService,
+        contributions as unknown as ContributionsService,
+      ),
       prisma,
     };
   }

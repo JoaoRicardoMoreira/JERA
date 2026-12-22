@@ -1,6 +1,16 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
+import {
+  BankInvestmentsReader,
+  BankPosition,
+} from '../bank-sync/investments/bank-investments.reader';
+import { investedAt, MonthPeriod } from '../bank-sync/investments/bank-values';
+import {
+  Contribution,
+  ContributionsService,
+  sumContributions,
+} from '../contributions/contributions.service';
 import { InvestmentQueryDto } from './dto/investment-query.dto';
 import {
   InvestmentContributionResponseDto,
@@ -40,15 +50,19 @@ export class InvestmentsService implements InvestmentService {
     private readonly investmentValidator: InvestmentValidator,
     @Inject(SELIC_RATE_PROVIDER)
     private readonly selicRateProvider: SelicRateProvider,
+    private readonly contributionsService: ContributionsService,
+    private readonly bankInvestments: BankInvestmentsReader,
   ) {}
 
   async getOverview(
     userId: string,
     query: InvestmentQueryDto,
   ): Promise<InvestmentOverviewResponseDto> {
-    let [config, contributions] = await Promise.all([
+    let [config, contributions, positions, flows] = await Promise.all([
       this.investmentsRepository.getOrCreateConfig(userId),
       this.investmentsRepository.findContributionsByUserId(userId),
+      this.bankInvestments.findPositions(userId),
+      this.contributionsService.list(userId),
     ]);
     contributions = await this.ensureContributionRates(userId, contributions);
     const latestContribution = this.latestContribution(contributions);
@@ -63,7 +77,7 @@ export class InvestmentsService implements InvestmentService {
       });
     }
 
-    return this.buildOverview(config, contributions, query);
+    return this.buildOverview(config, contributions, positions, flows, query);
   }
 
   async upsertContribution(
@@ -90,6 +104,10 @@ export class InvestmentsService implements InvestmentService {
     return InvestmentMapper.toContributionResponse(contribution);
   }
 
+  async setIncludeManual(userId: string, includeManual: boolean): Promise<void> {
+    await this.investmentsRepository.setIncludeManual(userId, includeManual);
+  }
+
   async deleteContribution(userId: string, contributionId: string): Promise<void> {
     const wasDeleted = await this.investmentsRepository.softDeleteContribution(
       userId,
@@ -102,9 +120,16 @@ export class InvestmentsService implements InvestmentService {
   private buildOverview(
     config: Awaited<ReturnType<InvestmentRepository['getOrCreateConfig']>>,
     contributions: InvestmentContributionEntity[],
+    positions: BankPosition[],
+    flows: Contribution[],
     endAt: InvestmentQueryDto,
   ): InvestmentOverviewResponseDto {
-    const timeline = this.buildTimeline(contributions, endAt);
+    const { includeManual } = config;
+    const months = this.listTimelineMonths(contributions, positions, endAt);
+    const timeline = months.map((month) =>
+      this.buildPoint(month, contributions, positions, flows, includeManual),
+    );
+    const lastMonth = months.at(-1);
     const currentContribution = contributions.find(
       (contribution) => contribution.month === endAt.month && contribution.year === endAt.year,
     );
@@ -128,66 +153,88 @@ export class InvestmentsService implements InvestmentService {
       annualEquivalentPercent: Number(
         this.latestContribution(contributions)?.selicAnnualRatePercent ?? 0,
       ),
+      bankPositions: positions
+        .filter(({ balance, goalId }) => balance.greaterThan(0) || goalId)
+        .map(InvestmentMapper.toBankPositionResponse),
+      manual: {
+        counted: !positions.length || includeManual,
+        included: includeManual,
+        value: (lastMonth
+          ? this.manualValueAt(contributions, lastMonth)
+          : new Prisma.Decimal(0)
+        ).toFixed(2),
+      },
     };
   }
 
-  private buildTimeline(
+  /** Do primeiro aporte ou saldo conhecido até o mês pedido, ou até o último dado, se vier depois. */
+  private listTimelineMonths(
     contributions: InvestmentContributionEntity[],
-    endAt: InvestmentQueryDto,
-  ): InvestmentTimelinePoint[] {
-    const withValue = contributions.filter((contribution) =>
-      new Prisma.Decimal(contribution.amount).greaterThan(0),
-    );
+    positions: BankPosition[],
+    endAt: MonthPeriod,
+  ): MonthPeriod[] {
+    const known = [
+      ...contributions.filter(({ amount }) => new Prisma.Decimal(amount).greaterThan(0)),
+      ...positions.flatMap(({ months }) => months),
+    ]
+      .map(({ year, month }) => ({ year, month }))
+      .sort((a, b) => this.compareMonths(a, b));
 
-    if (withValue.length === 0) {
+    if (!known.length) {
       return [];
     }
 
-    const sorted = withValue
-      .slice()
-      .sort((a, b) => this.monthKey(a.year, a.month).localeCompare(this.monthKey(b.year, b.month)));
-    const first = sorted[0];
-    const lastFromData = sorted[sorted.length - 1];
-    const last =
-      this.monthKey(endAt.year, endAt.month).localeCompare(
-        this.monthKey(lastFromData.year, lastFromData.month),
-      ) > 0
-        ? endAt
-        : { year: lastFromData.year, month: lastFromData.month };
-    return this.listMonthRange(
-      { year: first.year, month: first.month },
-      { year: last.year, month: last.month },
-    ).map(({ year, month }) => {
-      const key = this.monthKey(year, month);
-      const valuationDate = new Date(Date.UTC(year, month - 1, 1, 23, 59, 59, 999));
-      const contributionsToDate = contributions.filter(
-        (contribution) => contribution.contributedAt <= valuationDate,
-      );
-      const aporte = contributions
-        .filter((contribution) => contribution.year === year && contribution.month === month)
-        .reduce((sum, contribution) => sum.plus(contribution.amount), new Prisma.Decimal(0));
-      const patrimonio = contributionsToDate
-        .reduce((sum, contribution) => {
-          const months = this.fullMonthsBetween(contribution.contributedAt, valuationDate);
-          const monthlyRate = new Prisma.Decimal(
-            InvestmentMapper.monthlyEquivalentPercent(contribution.selicAnnualRatePercent ?? '0'),
-          ).dividedBy(100);
-          const accumulated = new Prisma.Decimal(contribution.amount).times(
-            monthlyRate.plus(1).pow(months),
-          );
-          return sum.plus(accumulated);
-        }, new Prisma.Decimal(0))
-        .toDecimalPlaces(2);
+    const last = known[known.length - 1];
 
-      return {
-        key,
-        year,
-        month,
-        label: this.formatMonthLabel(year, month),
-        aporte: aporte.toFixed(2),
-        patrimonio: patrimonio.toFixed(2),
-      };
-    });
+    return this.listMonthRange(known[0], this.compareMonths(endAt, last) > 0 ? endAt : last);
+  }
+
+  private buildPoint(
+    { year, month }: MonthPeriod,
+    contributions: InvestmentContributionEntity[],
+    positions: BankPosition[],
+    flows: Contribution[],
+    includeManual: boolean,
+  ): InvestmentTimelinePoint {
+    const manual = this.manualValueAt(contributions, { year, month });
+    const aportes = flows.filter(
+      ({ goal, date }) =>
+        !goal && date.getUTCFullYear() === year && date.getUTCMonth() === month - 1,
+    );
+
+    return {
+      key: this.monthKey(year, month),
+      year,
+      month,
+      label: this.formatMonthLabel(year, month),
+      aporte: sumContributions(aportes).toFixed(2),
+      patrimonio: investedAt(positions, { year, month }, manual, includeManual).toFixed(2),
+    };
+  }
+
+  /** Estimativa dos aportes digitados, corrigidos pela Selic da data de cada um. */
+  private manualValueAt(
+    contributions: InvestmentContributionEntity[],
+    { year, month }: MonthPeriod,
+  ): Prisma.Decimal {
+    const valuationDate = new Date(Date.UTC(year, month - 1, 1, 23, 59, 59, 999));
+
+    return contributions
+      .filter((contribution) => contribution.contributedAt <= valuationDate)
+      .reduce((sum, contribution) => {
+        const months = this.fullMonthsBetween(contribution.contributedAt, valuationDate);
+        const monthlyRate = new Prisma.Decimal(
+          InvestmentMapper.monthlyEquivalentPercent(contribution.selicAnnualRatePercent ?? '0'),
+        ).dividedBy(100);
+        return sum.plus(
+          new Prisma.Decimal(contribution.amount).times(monthlyRate.plus(1).pow(months)),
+        );
+      }, new Prisma.Decimal(0))
+      .toDecimalPlaces(2);
+  }
+
+  private compareMonths(a: MonthPeriod, b: MonthPeriod): number {
+    return this.monthKey(a.year, a.month).localeCompare(this.monthKey(b.year, b.month));
   }
 
   private fullMonthsBetween(start: Date, end: Date): number {

@@ -13,5 +13,6 @@ export interface InvestmentService {
     userId: string,
     dto: UpsertInvestmentContributionDto,
   ): Promise<InvestmentContributionResponseDto>;
+  setIncludeManual(userId: string, includeManual: boolean): Promise<void>;
   deleteContribution(userId: string, contributionId: string): Promise<void>;
 }

@@ -9,6 +9,10 @@ import {
 
 import { PrismaService } from '../../database/prisma.service';
 import {
+  BankInvestmentsReader,
+  BankPosition,
+} from '../bank-sync/investments/bank-investments.reader';
+import {
   CreateFinancialGoalDto,
   CreateFinancialGoalContributionDto,
   FinancialGoalContributionResponseDto,
@@ -18,14 +22,20 @@ import {
 
 @Injectable()
 export class FinancialGoalsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly bank: BankInvestmentsReader,
+  ) {}
 
   async list(userId: string): Promise<FinancialGoalResponseDto[]> {
-    const goals = await this.prisma.financialGoal.findMany({
-      where: { userId, deletedAt: null, status: { not: FinancialGoalStatus.CANCELLED } },
-      orderBy: [{ status: 'asc' }, { targetDate: 'asc' }, { createdAt: 'asc' }],
-    });
-    return goals.map((goal) => this.toResponse(goal));
+    const [goals, positions] = await Promise.all([
+      this.prisma.financialGoal.findMany({
+        where: { userId, deletedAt: null, status: { not: FinancialGoalStatus.CANCELLED } },
+        orderBy: [{ status: 'asc' }, { targetDate: 'asc' }, { createdAt: 'asc' }],
+      }),
+      this.bank.findPositions(userId),
+    ]);
+    return goals.map((goal) => this.toResponse(goal, positions));
   }
 
   async create(userId: string, dto: CreateFinancialGoalDto): Promise<FinancialGoalResponseDto> {
@@ -64,7 +74,8 @@ export class FinancialGoalsService {
     const targetAmount = dto.targetAmount
       ? this.positive(dto.targetAmount, 'O valor alvo deve ser maior que zero.')
       : current.targetAmount;
-    const currentAmount = current.currentAmount;
+    const positions = await this.bank.findPositions(userId);
+    const currentAmount = this.amountOf(current, positions);
     const computedStatus =
       dto.status ??
       (currentAmount.greaterThanOrEqualTo(targetAmount)
@@ -75,14 +86,14 @@ export class FinancialGoalsService {
       data: {
         name: dto.name?.trim(),
         targetAmount,
-        currentAmount,
         targetDate: dto.targetDate ? new Date(dto.targetDate) : undefined,
         icon: dto.icon?.trim(),
         category: dto.category,
         status: computedStatus,
       },
     });
-    return this.toResponse(goal);
+    if (goal.status === FinancialGoalStatus.CANCELLED) await this.releaseInvestments(id);
+    return this.toResponse(goal, positions);
   }
 
   async listContributions(
@@ -111,6 +122,11 @@ export class FinancialGoalsService {
     endOfToday.setUTCHours(23, 59, 59, 999);
     if (contributedAt > endOfToday) {
       throw new BadRequestException('A data do aporte nao pode estar no futuro.');
+    }
+
+    const positions = await this.bank.findPositions(userId);
+    if (positions.some(({ goalId }) => goalId === financialGoalId)) {
+      throw new BadRequestException('Esta meta acompanha o saldo do banco e nao recebe aportes.');
     }
 
     return this.prisma.$transaction(async (transaction) => {
@@ -157,11 +173,31 @@ export class FinancialGoalsService {
       data: { deletedAt: new Date() },
     });
     if (!result.count) throw new NotFoundException('Meta financeira nao encontrada.');
+    await this.releaseInvestments(id);
   }
 
-  private toResponse(goal: FinancialGoal): FinancialGoalResponseDto {
+  /** Sem a meta, o dinheiro volta a contar em Investimentos. */
+  private async releaseInvestments(financialGoalId: string): Promise<void> {
+    await this.prisma.bankInvestment.updateMany({
+      where: { financialGoalId },
+      data: { financialGoalId: null },
+    });
+  }
+
+  private amountOf(goal: FinancialGoal, positions: BankPosition[]): Prisma.Decimal {
+    const followed = positions.filter(({ goalId }) => goalId === goal.id);
+
+    return followed.length
+      ? followed.reduce((total, { balance }) => total.plus(balance), new Prisma.Decimal(0))
+      : new Prisma.Decimal(goal.currentAmount);
+  }
+
+  private toResponse(
+    goal: FinancialGoal,
+    positions: BankPosition[] = [],
+  ): FinancialGoalResponseDto {
     const target = new Prisma.Decimal(goal.targetAmount);
-    const current = new Prisma.Decimal(goal.currentAmount);
+    const current = this.amountOf(goal, positions);
     const remaining = Prisma.Decimal.max(target.minus(current), 0);
     const progress = target.isZero()
       ? 0
@@ -178,6 +214,7 @@ export class FinancialGoalsService {
       icon: goal.icon,
       category: goal.category,
       status: goal.status,
+      bankSources: positions.filter(({ goalId }) => goalId === goal.id).map(({ name }) => name),
     };
   }
 

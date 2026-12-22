@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { ChartsResponseDto } from './dto/charts-response.dto';
+import { ContributionsService } from '../contributions/contributions.service';
 import { DashboardQueryDto } from './dto/dashboard-query.dto';
 import { MonthlySummaryResponseDto } from './dto/monthly-summary-response.dto';
 import { DashboardPeriod } from './entities/dashboard-summary.entity';
@@ -18,6 +19,7 @@ export class DashboardServiceImpl implements DashboardService {
   constructor(
     @Inject(DASHBOARD_REPOSITORY)
     private readonly dashboardRepository: DashboardRepository,
+    private readonly contributionsService: ContributionsService,
   ) {}
 
   async getMonthlySummary(
@@ -43,18 +45,13 @@ export class DashboardServiceImpl implements DashboardService {
   private async loadPeriod(
     period: DashboardPeriod,
   ): Promise<{ summary: MonthlySummaryResponseDto; charts: ChartsResponseDto }> {
-    const [
-      totals,
-      recurrenceTotals,
-      investmentTotal,
-      financialGoalContributionTotal,
-      spendingByCategory,
-      goals,
-    ] = await Promise.all([
+    const [totals, recurrenceTotals, contributions, spendingByCategory, goals] = await Promise.all([
       this.dashboardRepository.getTransactionTotals(period),
       this.dashboardRepository.getPendingRecurrenceTotals(period),
-      this.dashboardRepository.getInvestmentContributionTotal(period),
-      this.dashboardRepository.getFinancialGoalContributionTotal(period),
+      this.contributionsService.getTotals(period.userId, {
+        gte: new Date(Date.UTC(period.year, period.month - 1, 1)),
+        lt: new Date(Date.UTC(period.year, period.month, 1)),
+      }),
       this.dashboardRepository.getSpendingByCategory(period),
       this.dashboardRepository.getGoalsByPeriod(period),
     ]);
@@ -70,8 +67,8 @@ export class DashboardServiceImpl implements DashboardService {
       period,
       projectedTotals,
       charts.goalsByCategory,
-      investmentTotal,
-      financialGoalContributionTotal,
+      contributions.investment,
+      contributions.goal,
     );
 
     return { summary, charts };

@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { FinancialGoalCategory, FinancialGoalStatus, Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
+import { BankInvestmentsReader } from '../bank-sync/investments/bank-investments.reader';
 import { FinancialGoalsService } from './financial-goals.service';
 
 describe('FinancialGoalsService', () => {
@@ -20,7 +21,10 @@ describe('FinancialGoalsService', () => {
     },
     $transaction: jest.fn(),
   };
-  const service = new FinancialGoalsService(prisma as unknown as PrismaService);
+  const service = new FinancialGoalsService(
+    prisma as unknown as PrismaService,
+    { findPositions: async () => [] } as unknown as BankInvestmentsReader,
+  );
 
   beforeEach(() => jest.clearAllMocks());
 

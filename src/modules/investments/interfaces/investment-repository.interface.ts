@@ -28,6 +28,7 @@ export interface SetContributionSelicRateData {
 export interface InvestmentRepository {
   getOrCreateConfig(userId: string): Promise<InvestmentConfigEntity>;
   upsertConfig(data: UpsertInvestmentConfigData): Promise<InvestmentConfigEntity>;
+  setIncludeManual(userId: string, includeManual: boolean): Promise<void>;
   findContributionsByUserId(userId: string): Promise<InvestmentContributionEntity[]>;
   upsertContribution(data: UpsertInvestmentContributionData): Promise<InvestmentContributionEntity>;
   setContributionSelicRate(
