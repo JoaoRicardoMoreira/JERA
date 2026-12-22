@@ -3,6 +3,17 @@ export interface PluggyItem {
   status: string;
   executionStatus?: string | null;
   lastUpdatedAt?: string | null;
+  /** Presente quando o banco entregou só parte dos dados. */
+  statusDetail?: {
+    accounts?: PluggyProductStatus | null;
+    creditCards?: PluggyProductStatus | null;
+    transactions?: PluggyProductStatus | null;
+  } | null;
+}
+
+export interface PluggyProductStatus {
+  isUpdated?: boolean;
+  lastUpdatedAt?: string | null;
 }
 
 export interface PluggyAccount {

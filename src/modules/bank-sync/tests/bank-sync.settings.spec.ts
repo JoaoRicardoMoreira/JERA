@@ -5,7 +5,7 @@ describe('readBankSyncSettings', () => {
   const env = {
     PLUGGY_CLIENT_ID: 'client',
     PLUGGY_CLIENT_SECRET: 'secret-value',
-    PLUGGY_ITEM_IDS: ' a , b ,',
+    PLUGGY_ITEM_IDS: ' a , b ,a',
     BANK_SYNC_USER_ID: '2e3c3c78-26dc-4a97-8c6c-cc3b8f4e8f4c',
   };
 
@@ -23,7 +23,7 @@ describe('readBankSyncSettings', () => {
     });
   });
 
-  it('reads the settings, splitting and trimming item ids', () => {
+  it('reads the settings, splitting, trimming and deduplicating item ids', () => {
     expect(readBankSyncSettings(env)).toEqual({
       settings: {
         userId: env.BANK_SYNC_USER_ID,

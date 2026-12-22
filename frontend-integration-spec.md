@@ -794,6 +794,60 @@ function toCreateTransactionRequest(input: TransactionViewModel): CreateExpenseR
 
 ---
 
+### Extrato bancario
+
+Disponivel so para a conta configurada em `BANK_SYNC_USER_ID`. Para as demais, ou sem as variaveis da
+Pluggy, todas as rotas respondem 404 e a tela nao deve aparecer. O extrato nao entra nos totais.
+
+```http
+GET /bank/status
+POST /bank/sync
+GET /bank/movements?accountId=:id&month=12&year=2026&page=1&limit=50
+```
+
+`POST /bank/sync` responde 202 com `{ started }` sem esperar a busca; acompanhe por `syncing` no status.
+
+```ts
+type BankProblem =
+  | 'NEEDS_AUTHORIZATION'
+  | 'ITEM_NOT_FOUND'
+  | 'UPDATING'
+  | 'PARTIAL' // o banco entregou so parte dos dados
+  | 'UNAVAILABLE';
+
+interface BankStatus {
+  syncing: boolean;
+  syncDue: boolean; // dados com mais de 12 horas: vale chamar POST /bank/sync
+  lastSyncedAt: string | null;
+  keys: 'OK' | 'EXPIRING' | 'EXPIRED' | 'REJECTED';
+  keysExpireOn: string | null; // AAAA-MM-DD
+  accounts: {
+    id: string;
+    type: 'BANK' | 'CREDIT';
+    name: string;
+    balance: string; // no cartao, o valor em aberto
+    reservedBalance: string;
+    creditLimit: string | null;
+    availableLimit: string | null;
+    dueDate: string | null;
+    dataUpdatedAt: string | null;
+    problem: BankProblem | 'MISSING' | null; // MISSING: nao veio na ultima busca completa
+  }[];
+  problems: { code: BankProblem; accountNames: string[] }[];
+}
+
+// Itens de /bank/movements, com o mesmo `meta` do historico. O mes segue o horario de Brasilia.
+interface BankMovement {
+  id: string;
+  occurredAt: string;
+  description: string;
+  amount: string; // negativo quando o dinheiro sai
+  status: 'PENDING' | 'POSTED';
+  installmentNumber: number | null;
+  totalInstallments: number | null;
+}
+```
+
 ## 10. Dashboard e Graficos
 
 ### Resumo mensal
