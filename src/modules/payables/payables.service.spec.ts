@@ -83,6 +83,33 @@ describe('PayablesService', () => {
     );
   });
 
+  it('generates every payable of the competence in a single insert', async () => {
+    const recurrence = {
+      categoryId: null,
+      description: null,
+      amount: new Prisma.Decimal('10'),
+      frequency: RecurrenceFrequency.MONTHLY,
+      startDate: new Date('2026-01-31T12:00:00.000Z'),
+    };
+    prisma.recurrence.findMany.mockResolvedValue([
+      { ...recurrence, id: 'first' },
+      { ...recurrence, id: 'second' },
+    ]);
+    prisma.payable.createMany.mockResolvedValue({ count: 2 });
+
+    const result = await service.generateForPeriod('user-id', { month: 6, year: 2026 });
+
+    expect(result.generatedCount).toBe(2);
+    expect(prisma.payable.createMany).toHaveBeenCalledTimes(1);
+    expect(prisma.payable.createMany.mock.calls[0][0].data).toEqual([
+      expect.objectContaining({
+        recurrenceId: 'first',
+        dueDate: new Date('2026-06-30T12:00:00.000Z'),
+      }),
+      expect.objectContaining({ recurrenceId: 'second' }),
+    ]);
+  });
+
   it('creates the expense and links it atomically when a payable is paid', async () => {
     tx.payable.findFirst.mockResolvedValue(payable);
     tx.transaction.create.mockResolvedValue({ id: 'transaction-id' });

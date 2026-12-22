@@ -85,31 +85,27 @@ export class PayablesService {
         item.frequency !== RecurrenceFrequency.YEARLY ||
         item.startDate.getUTCMonth() + 1 === query.month,
     );
-    let generatedCount = 0;
-    for (const recurrence of due) {
-      const day = Math.min(
-        recurrence.startDate.getUTCDate(),
-        new Date(Date.UTC(query.year, query.month, 0)).getUTCDate(),
-      );
-      const result = await this.prisma.payable.createMany({
-        data: [
-          {
-            userId,
-            recurrenceId: recurrence.id,
-            categoryId: recurrence.categoryId,
-            description: recurrence.description?.trim() || 'Despesa recorrente',
-            amount: recurrence.amount,
-            competenceMonth: query.month,
-            competenceYear: query.year,
-            dueDate: new Date(Date.UTC(query.year, query.month - 1, day, 12)),
-            origin: PayableOrigin.RECURRENCE,
-          },
-        ],
-        skipDuplicates: true,
-      });
-      generatedCount += result.count;
-    }
-    return { generatedCount };
+    if (!due.length) return { generatedCount: 0 };
+
+    const lastDay = new Date(Date.UTC(query.year, query.month, 0)).getUTCDate();
+    const result = await this.prisma.payable.createMany({
+      data: due.map((recurrence) => {
+        const day = Math.min(recurrence.startDate.getUTCDate(), lastDay);
+        return {
+          userId,
+          recurrenceId: recurrence.id,
+          categoryId: recurrence.categoryId,
+          description: recurrence.description?.trim() || 'Despesa recorrente',
+          amount: recurrence.amount,
+          competenceMonth: query.month,
+          competenceYear: query.year,
+          dueDate: new Date(Date.UTC(query.year, query.month - 1, day, 12)),
+          origin: PayableOrigin.RECURRENCE,
+        };
+      }),
+      skipDuplicates: true,
+    });
+    return { generatedCount: result.count };
   }
 
   async markPaid(userId: string, id: string): Promise<PayableResponseDto> {
