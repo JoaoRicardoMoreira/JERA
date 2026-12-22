@@ -1098,11 +1098,15 @@ td b {
   min-height: 18px;
   accent-color: var(--income);
 }
-.transaction-results {
-  transition: opacity 0.18s ease;
+.transactions-list-heading h2 {
+  scroll-margin-top: 110px;
 }
-.transaction-results[aria-busy='true'] {
-  opacity: 0.55;
+.transactions-list-heading h2:focus {
+  outline: none;
+}
+.shell-main:not([data-stale]) .transactions-page [data-stale],
+.shell-main:not([data-stale]) .transaction-results[aria-busy='true'] {
+  opacity: 0.45;
 }
 .list-message {
   padding: 32px;

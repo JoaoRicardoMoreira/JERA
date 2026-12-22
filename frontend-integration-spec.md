@@ -658,6 +658,8 @@ Query opcional:
 - `type`: `INCOME` ou `EXPENSE`.
 - `page`
 - `limit`
+- `search`: trecho da descricao, ate 100 caracteres; ignora maiusculas e acentos.
+- `categoryId`: UUID da categoria, ou `none` para lancamentos sem categoria.
 
 Response:
 
@@ -688,6 +690,37 @@ interface PaginatedData<T> {
     hasNextPage: boolean;
     hasPreviousPage: boolean;
   };
+}
+```
+
+### Totais e grupos do mes
+
+```http
+GET /transactions/totals?month=7&year=2026&type=EXPENSE
+GET /transactions/groups?month=7&year=2026&type=EXPENSE
+```
+
+Aceitam os mesmos filtros do historico e consideram o mes inteiro; `page` e `limit` sao ignorados.
+
+```ts
+interface TransactionTotals {
+  total: string;
+  count: number;
+  categories: {
+    categoryId: string | null;
+    categoryName: string | null;
+    total: string;
+    count: number;
+  }[];
+}
+
+// Um item por estabelecimento, do maior total para o menor.
+interface TransactionGroup {
+  key: string;
+  name: string;
+  count: number;
+  total: string;
+  items: TransactionResponse[];
 }
 ```
 

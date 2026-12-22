@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '@/lib/api';
 import type { Transaction, TransactionType } from '@/lib/types';
 import { useFinance } from './FinanceProvider';
@@ -32,7 +32,14 @@ export function TransactionList({
   const scope = JSON.stringify([year, month, search, categoryId]);
   const [paging, setPaging] = useState({ scope, page: 1 });
   const page = paging.scope === scope ? paging.page : 1;
-  const goTo = (next: number) => setPaging({ scope, page: next });
+  if (paging.scope !== scope) setPaging({ scope, page: 1 });
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  function goTo(next: number) {
+    setPaging({ scope, page: next });
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView({ block: 'start' });
+  }
 
   const filters = { search, categoryId };
   const pageQuery = useTransactionPage(type, filters, page, !grouped);
@@ -44,6 +51,8 @@ export function TransactionList({
     ? groupsQuery.data?.reduce((sum, group) => sum + group.count, 0)
     : meta?.totalItems;
   const filtered = Boolean(search || categoryId);
+  // Um vazio que veio da consulta anterior não diz nada sobre a atual.
+  const waiting = query.isPending || (query.isPlaceholderData && !count);
 
   useEffect(() => {
     const timer = setTimeout(() => setSearch(searchInput.trim()), SEARCH_DELAY);
@@ -62,7 +71,9 @@ export function TransactionList({
       <div className="transactions-list-heading">
         <div>
           <span className="eyebrow">Histórico</span>
-          <h2>{type === 'INCOME' ? 'Entradas do período' : 'Saídas do período'}</h2>
+          <h2 ref={heading} tabIndex={-1}>
+            {type === 'INCOME' ? 'Entradas do período' : 'Saídas do período'}
+          </h2>
         </div>
         {count !== undefined && (
           <span role="status">
@@ -112,8 +123,8 @@ export function TransactionList({
           </button>
         </div>
       )}
-      {query.isPending && <p className="list-message">Carregando lançamentos...</p>}
-      {count === 0 && !query.error && (
+      {waiting && <p className="list-message">Carregando lançamentos...</p>}
+      {count === 0 && !waiting && !query.error && (
         <div className="list-message">
           <p>
             {filtered

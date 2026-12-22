@@ -13,6 +13,8 @@ export function TransactionsPage({ type }: { type: TransactionType }) {
   const totals = useTransactionTotals(type);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Transaction | null>(null);
+  // Enquanto a resposta não chega, os números exibidos ainda são os do mês anterior.
+  const stale = totals.isPending || totals.isPlaceholderData || undefined;
   const total = totals.data?.total ?? '0';
   const count = totals.data?.count ?? 0;
   const breakdown = (totals.data?.categories ?? []).map((category) => ({
@@ -20,6 +22,7 @@ export function TransactionsPage({ type }: { type: TransactionType }) {
     value: Number(category.total),
   }));
   const showMoney = (value: string | number) => (valuesVisible ? money(value) : 'R$ ••••••');
+  const showTotal = () => (totals.data ? showMoney(total) : '—');
   return (
     <>
       <PageChrome
@@ -55,7 +58,7 @@ export function TransactionsPage({ type }: { type: TransactionType }) {
           </div>
         )}
         {type === 'INCOME' ? (
-          <section className="income-hero">
+          <section className="income-hero" data-stale={stale}>
             <div className="income-hero-art" aria-hidden="true">
               <Image
                 src="/brand/jera-card-income.jpg"
@@ -68,14 +71,16 @@ export function TransactionsPage({ type }: { type: TransactionType }) {
             </div>
             <div className="income-hero-copy">
               <span className="eyebrow">Recursos recebidos</span>
-              <h1>+ {showMoney(total)}</h1>
-              <p>
-                <strong>{count}</strong>{' '}
-                {count === 1 ? 'entrada registrada' : 'entradas registradas'}
-                <span aria-hidden="true">·</span>
-                <strong>{breakdown.length}</strong>{' '}
-                {breakdown.length === 1 ? 'categoria' : 'categorias'}
-              </p>
+              <h1>+ {showTotal()}</h1>
+              {totals.data && (
+                <p>
+                  <strong>{count}</strong>{' '}
+                  {count === 1 ? 'entrada registrada' : 'entradas registradas'}
+                  <span aria-hidden="true">·</span>
+                  <strong>{breakdown.length}</strong>{' '}
+                  {breakdown.length === 1 ? 'categoria' : 'categorias'}
+                </p>
+              )}
               <button
                 className="button glass"
                 onClick={() => {
@@ -88,7 +93,7 @@ export function TransactionsPage({ type }: { type: TransactionType }) {
             </div>
           </section>
         ) : (
-          <section className="expense-hero">
+          <section className="expense-hero" data-stale={stale}>
             <div className="expense-hero-art" aria-hidden="true">
               <Image
                 src="/brand/jera-card-expenses.jpg"
@@ -101,13 +106,15 @@ export function TransactionsPage({ type }: { type: TransactionType }) {
             </div>
             <div className="expense-hero-copy">
               <span className="eyebrow">Recursos utilizados</span>
-              <h1>- {showMoney(total)}</h1>
-              <p>
-                <strong>{count}</strong> {count === 1 ? 'saída registrada' : 'saídas registradas'}
-                <span aria-hidden="true">·</span>
-                <strong>{breakdown.length}</strong>{' '}
-                {breakdown.length === 1 ? 'categoria' : 'categorias'}
-              </p>
+              <h1>- {showTotal()}</h1>
+              {totals.data && (
+                <p>
+                  <strong>{count}</strong> {count === 1 ? 'saída registrada' : 'saídas registradas'}
+                  <span aria-hidden="true">·</span>
+                  <strong>{breakdown.length}</strong>{' '}
+                  {breakdown.length === 1 ? 'categoria' : 'categorias'}
+                </p>
+              )}
               <button
                 className="button expense-glass"
                 onClick={() => {
@@ -121,7 +128,7 @@ export function TransactionsPage({ type }: { type: TransactionType }) {
           </section>
         )}
         {type === 'EXPENSE' && (
-          <section className="expense-breakdown-section">
+          <section className="expense-breakdown-section" data-stale={stale}>
             <div className="transactions-list-heading expense-heading">
               <div>
                 <span className="eyebrow">Distribuição</span>
