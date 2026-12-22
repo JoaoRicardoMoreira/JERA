@@ -1079,6 +1079,48 @@ td b {
   display: grid;
   gap: 12px;
 }
+.categories-page {
+  display: grid;
+  gap: 40px;
+}
+.categories-page h2 {
+  margin: 0 0 14px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 26px;
+  font-weight: 500;
+}
+.category-list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.018);
+  list-style: none;
+}
+.category-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 22px;
+}
+.category-list li + li {
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+.category-list strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+.category-list .text-button {
+  min-height: 32px;
+}
+.modal-note {
+  margin: 0;
+  color: var(--sub);
+  font-size: 14px;
+  line-height: 1.5;
+}
 .list .row p {
   color: #71717a;
   font-size: 13px;
