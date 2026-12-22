@@ -45,6 +45,9 @@ Teste de leitura com uma conta e um cartão. Isto é fato observado e orienta as
 - Na mesma compra parcelada, a descrição **muda** entre a parcela pendente e a lançada (nome truncado).
 - Todas as parcelas futuras já vêm, com data própria, `purchaseDate`, número e total de parcelas.
 - `purchaseDate` só existe em compra parcelada. Nas demais, `date` traz data e hora da compra.
+- `billForecastDate` traz o mês da fatura (AAAA-MM) de toda compra e parcela do cartão, mesmo com a fatura
+  aberta. Conferido em 22/12/2026: igual ao vencimento real nos 418 movimentos com fatura fechada. Não consta
+  na documentação da Pluggy, então pode faltar em outros bancos. Pagamentos de fatura vêm sem ele.
 - Compras iguais no mesmo dia, com o mesmo valor e descrição, podem ser legítimas.
 - As datas vêm em UTC. Parcelas costumam vir às 03:00 UTC, meia-noite em Brasília.
 - O pagamento da fatura sai da conta com categoria errada ("Services"). O que o identifica é a operação
@@ -113,7 +116,14 @@ ou não conta (com o motivo). É possível mudar o destino ali.
 
 ### 3. Lançamentos automáticos
 
-Vale para movimentos com data igual ou posterior à data de início, inclusive parcelas de compras antigas.
+Vale para movimentos que contam a partir da data de início, inclusive parcelas de compras antigas.
+
+**Cartão conta no mês da fatura** (ajuste de 22/12/2026, pedido depois da entrega 3). Uma compra de 22/12 que cai
+na fatura de janeiro é um gasto de janeiro, à vista ou parcelada. O lançamento fica no dia do vencimento da fatura e
+mostra o dia da compra. O Extrato do cartão também é separado por fatura. A ligação com contas cadastradas continua
+comparando o dia da compra com o vencimento da conta. Se o banco não informar a fatura, vale o dia da compra; se
+deixar de informar, vale a última informada.
+
 A data é convertida para Brasília e salva às 12:00 UTC, como os lançamentos manuais.
 
 As regras rodam nesta ordem, e a primeira que servir decide:
@@ -176,9 +186,8 @@ Ciclo somaria.
 
 **Primeira ativação.** Antes de criar lançamentos, uma tela mostra as recorrências e contas pendentes e pergunta
 quais são a **fatura do cartão**. As marcadas deixam de valer a partir da data de início: a recorrência é encerrada
-e as contas pendentes, canceladas. Sem isso, a fatura somaria com as compras. A mesma tela lembra que compras do
-cartão anteriores à data de início não são importadas, e que a primeira fatura paga depois dela não conta: se a
-fatura de dezembro não foi lançada, esse gasto não aparece em janeiro.
+e as contas pendentes, canceladas. Sem isso, a fatura somaria com as compras. A mesma tela lembra que entram
+as faturas que vencem a partir da data de início, mesmo com compras feitas antes.
 
 **Assentamento.** O mês passa a ser fechado no dia 6 do mês seguinte, para dar tempo de os últimos movimentos
 chegarem. Pontos ganhos continuam sem diminuir, como hoje.
@@ -186,7 +195,7 @@ chegarem. Pontos ganhos continuam sem diminuir, como hoje.
 **Filtro por conta.** Receitas e Despesas ganham filtro por conta ou cartão, com a opção "Lançado à mão" para os
 que não vieram do banco.
 
-**Parcelas.** Cada uma conta no seu mês. O lançamento mostra "3 de 10". A tela Ciclo ganha "Já comprometido",
+**Parcelas.** Cada uma conta no mês da sua fatura. O lançamento mostra "3 de 10". A tela Ciclo ganha "Já comprometido",
 com a soma das parcelas dos próximos 6 meses e o total restante.
 
 **Edições.** O que a pessoa editar (categoria, descrição, valor ou data) não é sobrescrito por novas buscas.

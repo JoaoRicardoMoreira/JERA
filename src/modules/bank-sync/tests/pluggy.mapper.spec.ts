@@ -37,6 +37,35 @@ describe('toMovementData', () => {
       installmentNumber: null,
       totalInstallments: null,
       purchasedAt: null,
+      billDate: null,
+    });
+  });
+
+  describe('invoice of a card purchase', () => {
+    const billDate = (
+      billForecastDate: string | null | undefined,
+      dueDate: string | null = '2026-12-04T00:00:00.000Z',
+      account = card,
+    ) =>
+      toMovementData(transaction({ creditCardMetadata: { billForecastDate } }), {
+        ...account,
+        creditData: { balanceDueDate: dueDate },
+      }).billDate;
+
+    it('falls on the due day of the month the bank forecasts', () => {
+      expect(billDate('2027-01')).toEqual(new Date('2027-01-04T12:00:00.000Z'));
+      expect(billDate('2027-02', '2026-12-31T00:00:00.000Z')).toEqual(
+        new Date('2027-02-28T12:00:00.000Z'),
+      );
+      expect(billDate('2027-01', null)).toEqual(new Date('2027-01-01T12:00:00.000Z'));
+    });
+
+    it('is unknown without a valid forecast or outside a card', () => {
+      expect(billDate(null)).toBeNull();
+      expect(billDate(undefined)).toBeNull();
+      expect(billDate('2027-13')).toBeNull();
+      expect(billDate('soon')).toBeNull();
+      expect(billDate('2027-01', '2026-12-04T00:00:00.000Z', bank)).toBeNull();
     });
   });
 

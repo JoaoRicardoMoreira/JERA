@@ -1,6 +1,7 @@
 import { normalizeText } from '../../../common/utils/text.util';
 import { MovementData } from '../pluggy/pluggy.mapper';
 import { CategoryKey, suggestCategory, YIELD_CATEGORY } from './category-map';
+import { countsOn } from './entry-links';
 import { Candidate, Direction, directionOf, matchExisting } from './match-existing';
 import { merchantKey } from './merchant-key';
 
@@ -64,7 +65,7 @@ const INVESTMENT_CATEGORIES = [
 ];
 
 /**
- * Decide o destino dos movimentos a partir de `from` que ainda não têm um, ou que esperam resposta.
+ * Decide o destino dos movimentos que contam a partir de `from` e que ainda não têm um, ou que esperam resposta.
  * Só revê o que já foi decidido quando descobre que era o pagamento de um cartão conectado.
  * Recebe também os demais, que servem de par. Devolve só o que mudou.
  */
@@ -104,7 +105,7 @@ export function planEntries(input: {
     const purchase = refund ? findRefunded(movement, movements, verdicts) : null;
 
     if (purchase) {
-      if (purchase.occurredAt >= input.from) {
+      if (countsOn(purchase) >= input.from) {
         verdicts.set(purchase.id, { movementId: purchase.id, ...ignored('REFUND') });
       }
       return ignored('REFUND');
@@ -158,13 +159,13 @@ export function planEntries(input: {
       movement.outcome === 'COUNTED' &&
       paidCards.has(movement.id) &&
       !movement.linked &&
-      movement.occurredAt >= input.from
+      countsOn(movement) >= input.from
     ) {
       verdicts.set(movement.id, { movementId: movement.id, ...ignored('CARD_PAYMENT') });
       continue;
     }
 
-    if (open && !movement.decidedByUser && movement.occurredAt >= input.from) {
+    if (open && !movement.decidedByUser && countsOn(movement) >= input.from) {
       verdicts.set(movement.id, { movementId: movement.id, ...decide(movement) });
     }
   }

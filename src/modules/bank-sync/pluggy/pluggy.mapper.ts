@@ -28,6 +28,8 @@ export interface MovementData {
   installmentNumber: number | null;
   totalInstallments: number | null;
   purchasedAt: Date | null;
+  /** Vencimento da fatura em que o movimento do cartão entra; nulo quando o banco não informa. */
+  billDate: Date | null;
 }
 
 const OWN_TRANSFER_CATEGORY = 'Same person transfer';
@@ -74,6 +76,7 @@ export function toMovementData(
     installmentNumber: inInstallments ? (card?.installmentNumber ?? null) : null,
     totalInstallments: inInstallments ? (card?.totalInstallments ?? null) : null,
     purchasedAt: inInstallments ? optionalDate(card?.purchaseDate) : null,
+    billDate: account.type === 'CREDIT' ? billDate(card?.billForecastDate, account) : null,
   };
 }
 
@@ -96,6 +99,20 @@ function isPersonTransfer(transaction: PluggyTransaction): boolean {
 
 function otherParty({ type, paymentData }: PluggyTransaction): PluggyParty | null | undefined {
   return type === 'CREDIT' ? paymentData?.payer : paymentData?.receiver;
+}
+
+/** Dia do vencimento atual no mês previsto; o que decide é o mês, então o dia pode ser aproximado. */
+function billDate(forecast: string | null | undefined, account: PluggyAccount): Date | null {
+  const [, year, month] = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(forecast ?? '') ?? [];
+
+  if (!year) {
+    return null;
+  }
+
+  const dueDay = optionalDate(account.creditData?.balanceDueDate)?.getUTCDate() ?? 1;
+  const lastDay = new Date(Date.UTC(Number(year), Number(month), 0)).getUTCDate();
+
+  return new Date(Date.UTC(Number(year), Number(month) - 1, Math.min(dueDay, lastDay), 12));
 }
 
 const digits = (value?: string | null) => (value ?? '').replace(/\D/g, '');

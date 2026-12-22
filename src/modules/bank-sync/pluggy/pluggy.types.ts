@@ -52,5 +52,7 @@ export interface PluggyTransaction {
     installmentNumber?: number | null;
     totalInstallments?: number | null;
     purchaseDate?: string | null;
+    /** Mês da fatura (AAAA-MM). Não consta na documentação da Pluggy, então pode faltar. */
+    billForecastDate?: string | null;
   } | null;
 }

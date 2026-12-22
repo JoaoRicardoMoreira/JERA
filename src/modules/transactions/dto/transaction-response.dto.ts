@@ -51,6 +51,15 @@ export class TransactionResponseDto {
   @Expose()
   totalInstallments: number | null;
 
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: '2026-06-22T15:00:00.000Z',
+    description: 'Dia da compra no cartao, quando o lancamento conta no mes da fatura.',
+  })
+  @Expose()
+  purchasedAt: string | null;
+
   @ApiProperty({ example: '2026-07-03T12:00:00.000Z' })
   @Expose()
   createdAt: string;

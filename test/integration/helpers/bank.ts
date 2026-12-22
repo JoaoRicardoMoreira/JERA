@@ -21,6 +21,7 @@ export const movementData = (
   installmentNumber: null,
   totalInstallments: null,
   purchasedAt: null,
+  billDate: null,
   ...overrides,
 });
 

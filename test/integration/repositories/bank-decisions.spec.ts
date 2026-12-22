@@ -240,6 +240,22 @@ describeWithTestDatabase('Bank activation and decisions', () => {
     ]);
   });
 
+  it('accepts an answer about a December purchase of the January invoice', async () => {
+    await bank.add('a', {
+      accountId: bank.card.id,
+      occurredAt: new Date('2026-12-22T15:00:00.000Z'),
+      billDate: new Date('2027-01-04T12:00:00.000Z'),
+    });
+    await entries.apply(userId);
+
+    await decide('a', { action: 'IGNORE' });
+    await decide('a', { action: 'COUNT' });
+
+    expect((await active()).map(({ occurredAt }) => occurredAt)).toEqual([
+      new Date('2027-01-04T12:00:00.000Z'),
+    ]);
+  });
+
   it('separates a movement from the bill or entry it was wrongly linked to', async () => {
     const bill = await createTestPayable(prisma, userId);
     const manual = await createTestTransaction(prisma, {

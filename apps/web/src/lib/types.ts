@@ -39,6 +39,8 @@ export interface Transaction {
   occurredAt: string;
   installmentNumber: number | null;
   totalInstallments: number | null;
+  /** Dia da compra no cartão, quando o lançamento conta no mês da fatura. */
+  purchasedAt: string | null;
 }
 export interface TransactionPage {
   items: Transaction[];

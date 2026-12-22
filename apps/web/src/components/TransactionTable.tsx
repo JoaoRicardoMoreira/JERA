@@ -3,6 +3,7 @@
 import { date, money } from '@/lib/api';
 import type { Transaction, TransactionType } from '@/lib/types';
 import { useFinance } from './FinanceProvider';
+import { bankDay } from './useBank';
 
 export function TransactionTable({
   type,
@@ -38,6 +39,9 @@ export function TransactionTable({
                   <span className="installment">
                     {t.installmentNumber} de {t.totalInstallments}
                   </span>
+                )}
+                {t.purchasedAt && (
+                  <span className="installment">compra em {bankDay(t.purchasedAt)}</span>
                 )}
               </td>
               <td>

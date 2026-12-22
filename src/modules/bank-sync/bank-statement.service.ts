@@ -15,6 +15,7 @@ import {
   BankProblemDto,
   BankStatusDto,
 } from './dto/bank-status.dto';
+import { countsOn } from './entries/entry-links';
 import { merchantKey } from './entries/merchant-key';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -95,9 +96,7 @@ export class BankStatementService {
         return {
           month: first.getUTCMonth() + 1,
           year: first.getUTCFullYear(),
-          total: sum(
-            installments.filter(({ occurredAt }) => saoPauloDay(occurredAt).startsWith(prefix)),
-          ),
+          total: sum(installments.filter((item) => saoPauloDay(countsOn(item)).startsWith(prefix))),
         };
       }),
       remainingTotal: sum(installments),

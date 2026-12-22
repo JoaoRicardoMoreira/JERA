@@ -99,6 +99,10 @@ export class BankSyncRepository {
         });
         const stored = (await tx.bankMovement.findMany({ where: { accountId } })).map(toStored);
         const { matched, created, missing } = reconcileMovements(stored, movements);
+        // Sem a fatura nesta busca, vale a última informada: a compra não volta ao mês em que foi feita.
+        for (const { stored: before, incoming } of matched) {
+          incoming.billDate ??= before.billDate;
+        }
         const missingInWindow = missing.filter((item) => item.occurredAt >= from);
 
         if (!movements.length && missingInWindow.length) {

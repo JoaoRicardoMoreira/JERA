@@ -139,6 +139,19 @@ describeWithTestDatabase('Manual changes alongside bank entries', () => {
     expect(await active()).toHaveLength(1);
   });
 
+  it('finds the card purchase by its own date when the bill is paid by hand', async () => {
+    await bank.add('a', {
+      accountId: bank.card.id,
+      billDate: new Date('2027-02-04T12:00:00.000Z'),
+    });
+    await entries.apply(userId);
+    const [entry] = await active();
+    const bill = await createTestPayable(prisma, userId);
+
+    expect((await payables.markPaid(userId, bill.id)).transactionId).toBe(entry.id);
+    expect(await active()).toHaveLength(1);
+  });
+
   it('uses each imported entry for one bill only, the nearest first', async () => {
     await bank.add('far', { occurredAt: new Date('2027-01-08T15:00:00.000Z') });
     await bank.add('near', { occurredAt: new Date('2027-01-12T15:00:00.000Z') });

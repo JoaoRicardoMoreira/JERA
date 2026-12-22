@@ -26,16 +26,27 @@ export interface TransactionExportFilter {
   type?: TransactionType;
 }
 
-// O id desempata lançamentos do mesmo instante, para as páginas não repetirem nem pularem itens.
+// As compras de uma fatura têm a mesma data e ficam na ordem em que foram feitas. O id desempata o
+// resto, para as páginas não repetirem nem pularem itens.
 const MOST_RECENT_FIRST: Prisma.TransactionOrderByWithRelationInput[] = [
   { occurredAt: 'desc' },
+  { bankMovement: { occurredAt: 'desc' } },
   { createdAt: 'desc' },
   { id: 'desc' },
 ];
 
 const LIST_DETAILS = {
   category: { select: { name: true } },
-  bankMovement: { select: { accountId: true, installmentNumber: true, totalInstallments: true } },
+  bankMovement: {
+    select: {
+      accountId: true,
+      occurredAt: true,
+      billDate: true,
+      purchasedAt: true,
+      installmentNumber: true,
+      totalInstallments: true,
+    },
+  },
 } satisfies Prisma.TransactionInclude;
 
 export type ImportTransactionData = CreateTransactionData;

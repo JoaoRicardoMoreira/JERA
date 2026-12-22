@@ -14,6 +14,7 @@ const movement = (pluggyId: string, overrides: Partial<MovementData> = {}): Move
   installmentNumber: null,
   totalInstallments: null,
   purchasedAt: null,
+  billDate: null,
   ...overrides,
 });
 const stored = (data: MovementData, overrides: Partial<StoredMovement> = {}): StoredMovement => ({

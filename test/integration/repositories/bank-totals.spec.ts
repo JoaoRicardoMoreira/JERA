@@ -81,7 +81,46 @@ describeWithTestDatabase('Bank entries in lists and totals', () => {
       accountId: bank.card.id,
       installmentNumber: 3,
       totalInstallments: 10,
+      purchasedAt: null,
     });
+  });
+
+  it('counts and lists a card purchase in the month of its invoice', async () => {
+    const statement = new BankStatementService(new BankStatementRepository(prisma));
+    const settings = { userId, itemIds: [`item-${userId}`] } as never;
+    const names = async (accountId: string, month: number, year: number) =>
+      (
+        await statement.getMovements(settings, { accountId, month, year, page: 1, limit: 50 })
+      ).items.map(({ description }) => description);
+    const purchase = (id: string, occurredAt: string, billDate: string) =>
+      bank.add(id, {
+        accountId: bank.card.id,
+        description: id,
+        amount: '-10.00',
+        occurredAt: new Date(occurredAt),
+        billDate: new Date(billDate),
+      });
+    await purchase('early', '2026-12-01T15:00:00.000Z', '2027-01-04T12:00:00.000Z');
+    await purchase('today', '2026-12-23T01:00:00.000Z', '2027-01-04T12:00:00.000Z');
+    await purchase('next', '2027-01-30T15:00:00.000Z', '2027-02-04T12:00:00.000Z');
+    await new EntriesRepository(prisma).apply(userId);
+
+    const repository = new TransactionsRepository(prisma);
+    const { items } = await repository.findHistory({ userId, month: 1, year: 2027 });
+    expect(
+      items.map(({ description, occurredAt, bank: source }) => [
+        description,
+        occurredAt.toISOString().slice(0, 10),
+        source?.purchasedAt?.toISOString().slice(0, 10),
+      ]),
+    ).toEqual([
+      ['today', '2027-01-04', '2026-12-23'],
+      ['early', '2027-01-04', '2026-12-01'],
+    ]);
+    expect((await repository.findHistory({ userId, month: 12, year: 2026 })).items).toEqual([]);
+    expect(await names(bank.card.id, 12, 2026)).toEqual([]);
+    expect(await names(bank.card.id, 1, 2027)).toEqual(['today', 'early']);
+    expect(await names(bank.card.id, 2, 2027)).toEqual(['next']);
   });
 
   it('sums the next six months of installments and all that is left', async () => {
@@ -102,7 +141,7 @@ describeWithTestDatabase('Bank entries in lists and totals', () => {
     await installment('month-end', '2027-03-01', {
       occurredAt: new Date('2027-03-01T01:00:00.000Z'),
     });
-    await installment('last', '2027-07-31');
+    await installment('last', '2027-06-25', { billDate: new Date('2027-07-04T12:00:00.000Z') });
     await installment('beyond', '2027-08-01');
     await installment('ignored', '2027-02-10', { outcome: 'IGNORED' });
     await installment('removed', '2027-02-10', { removedAt: new Date() });

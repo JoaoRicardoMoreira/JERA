@@ -40,7 +40,8 @@ export function BankActivationModal({ onClose }: { onClose(): void }) {
       {data && (
         <>
           <p className="modal-note">
-            Compras feitas no cartão antes de {date(data.startDate)} não entram.
+            No cartão, cada compra conta no mês da fatura. Entram as faturas que vencem a partir de{' '}
+            {date(data.startDate)}, mesmo com compras feitas antes.
           </p>
           {data.bills.length > 0 && (
             <fieldset className="bank-options">
