@@ -869,6 +869,7 @@ interface BankMovement {
   transactionId: string | null;
   categoryId: string | null;
   categoryName: string | null;
+  linked: boolean; // ligado a uma conta, recorrencia ou lancamento que ja existia
   canLearn: boolean; // a resposta pode valer para os proximos
 }
 

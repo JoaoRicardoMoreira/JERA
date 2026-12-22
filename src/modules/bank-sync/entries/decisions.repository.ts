@@ -39,7 +39,11 @@ export class DecisionsRepository {
       const difference = ({ amount }: Candidate) => movement.amount.abs().minus(amount).abs();
 
       return bills
-        .sort((a, b) => difference(a).comparedTo(difference(b)))
+        .sort(
+          (a, b) =>
+            difference(a).comparedTo(difference(b)) ||
+            distance(a, movement) - distance(b, movement),
+        )
         .map(({ kind, id, amount, date }) => ({
           kind: kind as BankBillDto['kind'],
           id,
@@ -228,6 +232,9 @@ async function findMovement(
   return movement;
 }
 
+const distance = ({ date }: Candidate, { occurredAt }: BankMovement) =>
+  Math.abs(date.getTime() - occurredAt.getTime());
+
 /** Um item por conta ou recorrência, com o vencimento mais próximo do movimento. */
 async function loadBills(tx: Tx, userId: string, movement: BankMovement): Promise<Candidate[]> {
   const time = movement.occurredAt.getTime();
@@ -236,7 +243,6 @@ async function loadBills(tx: Tx, userId: string, movement: BankMovement): Promis
     gte: new Date(time - BILL_RANGE_MS),
     lte: new Date(time + BILL_RANGE_MS),
   });
-  const distance = ({ date }: Candidate) => Math.abs(date.getTime() - time);
   const nearest = new Map<string, Candidate>();
 
   for (const candidate of candidates) {
@@ -245,7 +251,7 @@ async function loadBills(tx: Tx, userId: string, movement: BankMovement): Promis
     if (
       candidate.kind !== 'TRANSACTION' &&
       candidate.direction === direction &&
-      (!current || distance(candidate) < distance(current))
+      (!current || distance(candidate, movement) < distance(current, movement))
     ) {
       nearest.set(candidate.id, candidate);
     }

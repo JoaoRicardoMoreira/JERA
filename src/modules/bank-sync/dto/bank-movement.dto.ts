@@ -44,6 +44,9 @@ export class BankMovementDto {
   @ApiProperty({ type: String, nullable: true, example: 'Mercado' })
   categoryName: string | null;
 
+  @ApiProperty({ description: 'Ligado a uma conta, recorrencia ou lancamento que ja existia.' })
+  linked: boolean;
+
   @ApiProperty({ description: 'A resposta pode valer para os proximos do mesmo estabelecimento.' })
   canLearn: boolean;
 }

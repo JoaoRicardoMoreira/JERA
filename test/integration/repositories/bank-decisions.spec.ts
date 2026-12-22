@@ -154,7 +154,11 @@ describeWithTestDatabase('Bank activation and decisions', () => {
 
   it('reports what is waiting and how much is left out', async () => {
     await bank.add('person-in', { amount: '50.00', isPersonTransfer: true });
-    await bank.add('person-out', { amount: '-30.00', isPersonTransfer: true });
+    await bank.add('person-out', {
+      amount: '-30.00',
+      isPersonTransfer: true,
+      occurredAt: new Date('2027-01-20T15:00:00.000Z'),
+    });
     await bank.add('settled', { amount: '-9.00', pluggyCategory: 'Pharmacy' });
     await entries.apply(userId);
 
@@ -246,10 +250,22 @@ describeWithTestDatabase('Bank activation and decisions', () => {
     await bank.add('manual', { amount: '-40.00' });
     await entries.apply(userId);
     expect(await active()).toHaveLength(2);
+    const linked = async () => {
+      const { items } = await statement.getMovements(settings, {
+        accountId: bank.account.id,
+        month: 1,
+        year: 2027,
+        page: 1,
+        limit: 50,
+      });
+      return items.map((item) => item.linked);
+    };
+    expect(await linked()).toEqual([true, true]);
 
     await decide('bill', { action: 'COUNT', onlyOnce: true });
     await decide('manual', { action: 'COUNT', onlyOnce: true });
 
+    expect(await linked()).toEqual([false, false]);
     expect((await active()).map(({ amount }) => Number(amount))).toEqual([40, 40, 100]);
     expect((await active()).map(({ id }) => id)).toContain(manual.id);
     expect((await prisma.payable.findUnique({ where: { id: bill.id } }))?.status).toBe('PENDING');
@@ -289,6 +305,18 @@ describeWithTestDatabase('Bank activation and decisions', () => {
     await entries.apply(userId);
     expect(await movement('february')).toMatchObject({ reason: 'LINKED' });
     expect(await prisma.payable.count({ where: { status: 'PAID' } })).toBe(2);
+  });
+
+  it('lists the bill with the closest amount and then the closest date first', async () => {
+    const due = (day: string) => new Date(`${day}T12:00:00.000Z`);
+    await bank.add('a', { amount: '-60.00' });
+    await createTestPayable(prisma, userId, { description: 'Longe', dueDate: due('2026-12-10') });
+    await createTestPayable(prisma, userId, { description: 'Perto', dueDate: due('2027-01-12') });
+    await createTestPayable(prisma, userId, { description: 'Valor', amount: '65.00' });
+
+    const bills = await decisions.findBills(settings, (await movement('a')).id);
+
+    expect(bills.map(({ description }) => description)).toEqual(['Valor', 'Perto', 'Longe']);
   });
 
   it('can link the same bill again', async () => {

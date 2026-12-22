@@ -134,6 +134,9 @@ export class BankStatementService {
   }
 }
 
+const isLinked = (item: MovementDetails) =>
+  Boolean(item.payableId || item.executionId || (item.transactionId && !item.createdEntry));
+
 const toMovement = (item: MovementDetails): BankMovementDto => ({
   id: item.id,
   occurredAt: item.occurredAt,
@@ -148,6 +151,7 @@ const toMovement = (item: MovementDetails): BankMovementDto => ({
   transactionId: item.transactionId,
   categoryId: item.transaction?.categoryId ?? null,
   categoryName: item.transaction?.category?.name ?? null,
+  linked: isLinked(item),
   canLearn: merchantKey(item.description) !== '',
 });
 
