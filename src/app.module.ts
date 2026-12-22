@@ -12,6 +12,7 @@ import jwtConfig from './config/jwt.config';
 import swaggerConfig from './config/swagger.config';
 import { PrismaModule } from './database/prisma.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { BankSyncModule } from './modules/bank-sync/bank-sync.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { CyclesModule } from './modules/cycles/cycles.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
@@ -63,6 +64,7 @@ import { UsersModule } from './modules/users/users.module';
     PayablesModule,
     SettlementModule,
     ImportExportModule,
+    BankSyncModule,
   ],
   providers: [
     {

@@ -33,10 +33,13 @@ export function readBankSyncSettings(env: Record<string, string | undefined>): {
       userId: read('BANK_SYNC_USER_ID'),
       clientId: read('PLUGGY_CLIENT_ID'),
       clientSecret: read('PLUGGY_CLIENT_SECRET'),
-      itemIds: read('PLUGGY_ITEM_IDS')
-        .split(',')
-        .map((itemId) => itemId.trim())
-        .filter(Boolean),
+      itemIds: [
+        ...new Set(
+          read('PLUGGY_ITEM_IDS')
+            .split(',')
+            .map((id) => id.trim()),
+        ),
+      ].filter(Boolean),
       secretExpiresOn: secretExpiry(read('PLUGGY_SECRET_CREATED_ON')),
     },
     missing: [],

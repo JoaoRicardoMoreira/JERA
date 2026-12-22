@@ -1,0 +1,143 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { BankSync, Prisma } from '@prisma/client';
+
+import { PaginatedResult } from '../../common/interfaces/pagination.interface';
+import { saoPauloDay, saoPauloMonthRange } from '../../common/utils/sao-paulo-date.util';
+import { BankStatementRepository } from './bank-statement.repository';
+import { ConnectionErrorCode, LOCK_LIFETIME_MS } from './bank-sync.repository';
+import { BankSyncSettings } from './bank-sync.settings';
+import { BankMovementQueryDto } from './dto/bank-movement-query.dto';
+import { BankMovementDto } from './dto/bank-movement.dto';
+import { BankKeysStatus, BankProblemDto, BankStatusDto } from './dto/bank-status.dto';
+
+const HOUR_MS = 60 * 60 * 1000;
+const FRESH_FOR_MS = 12 * HOUR_MS;
+const RETRY_AFTER_MS = HOUR_MS;
+const KEYS_WARNING_DAYS = 15;
+
+type Connection = Awaited<ReturnType<BankStatementRepository['findConnections']>>[number];
+
+@Injectable()
+export class BankStatementService {
+  constructor(private readonly repository: BankStatementRepository) {}
+
+  async getStatus(settings: BankSyncSettings): Promise<BankStatusDto> {
+    const [sync, connections] = await Promise.all([
+      this.repository.findSync(settings.userId),
+      this.repository.findConnections(settings.userId, settings.itemIds),
+    ]);
+    const now = Date.now();
+    const within = (date: Date | null | undefined, period: number) =>
+      !!date && now - date.getTime() < period;
+    const syncing = within(sync?.runningSince, LOCK_LIFETIME_MS);
+    const fresh =
+      connections.length === settings.itemIds.length &&
+      connections.every((connection) => within(connection.lastSyncedAt, FRESH_FOR_MS));
+    const syncedAt = connections
+      .flatMap((connection) => connection.lastSyncedAt ?? [])
+      .sort((a, b) => a.getTime() - b.getTime());
+
+    return {
+      syncing,
+      syncDue: !syncing && !fresh && !within(sync?.lastAttemptAt, RETRY_AFTER_MS),
+      lastSyncedAt: syncedAt[0] ?? null,
+      keys: keysStatus(settings.secretExpiresOn, sync),
+      keysExpireOn: settings.secretExpiresOn?.toISOString().slice(0, 10) ?? null,
+      accounts: connections.flatMap((connection) =>
+        connection.accounts.map((account) => ({
+          id: account.id,
+          type: account.type,
+          name: account.name,
+          balance: account.balance.toFixed(2),
+          reservedBalance: account.reservedBalance.toFixed(2),
+          creditLimit: optionalMoney(account.creditLimit),
+          availableLimit: optionalMoney(account.availableLimit),
+          dueDate: account.dueDate,
+          dataUpdatedAt: connection.dataUpdatedAt,
+          problem: connection.errorCode as ConnectionErrorCode | null,
+        })),
+      ),
+      problems: findProblems(sync, connections),
+    };
+  }
+
+  async getMovements(
+    settings: BankSyncSettings,
+    query: BankMovementQueryDto,
+  ): Promise<PaginatedResult<BankMovementDto>> {
+    const account = await this.repository.findAccount(
+      settings.userId,
+      settings.itemIds,
+      query.accountId,
+    );
+
+    if (!account) {
+      throw new NotFoundException({
+        code: 'BANK_ACCOUNT_NOT_FOUND',
+        message: 'Conta bancária não encontrada.',
+      });
+    }
+
+    const { items, meta } = await this.repository.findMovements(
+      account.id,
+      saoPauloMonthRange(query.year, query.month),
+      { page: query.page, limit: query.limit },
+    );
+
+    return {
+      items: items.map((item) => ({
+        id: item.id,
+        occurredAt: item.occurredAt,
+        description: item.description,
+        amount: item.amount.toFixed(2),
+        status: item.status,
+        installmentNumber: item.installmentNumber,
+        totalInstallments: item.totalInstallments,
+      })),
+      meta,
+    };
+  }
+}
+
+const optionalMoney = (value: Prisma.Decimal | null) => value?.toFixed(2) ?? null;
+
+function keysStatus(expiresOn: Date | null, sync: BankSync | null): BankKeysStatus {
+  if (sync?.errorCode === 'KEYS_REJECTED') {
+    return 'REJECTED';
+  }
+
+  if (!expiresOn) {
+    return 'OK';
+  }
+
+  const today = new Date(`${saoPauloDay(new Date())}T00:00:00.000Z`);
+  const daysLeft = (expiresOn.getTime() - today.getTime()) / (24 * HOUR_MS);
+
+  if (daysLeft <= 0) {
+    return 'EXPIRED';
+  }
+
+  return daysLeft <= KEYS_WARNING_DAYS ? 'EXPIRING' : 'OK';
+}
+
+/** Um aviso por tipo de problema. Se a própria Pluggy não respondeu, vale para todas as contas. */
+function findProblems(sync: BankSync | null, connections: Connection[]): BankProblemDto[] {
+  const names = new Map<ConnectionErrorCode, Set<string>>();
+
+  for (const connection of connections) {
+    const code = (connection.errorCode ??
+      (sync?.errorCode === 'UNAVAILABLE' ? 'UNAVAILABLE' : null)) as ConnectionErrorCode | null;
+
+    if (code) {
+      const group = names.get(code) ?? new Set<string>();
+      connection.accounts.forEach((account) => group.add(account.name));
+      names.set(code, group);
+    }
+  }
+
+  if (sync?.errorCode === 'UNAVAILABLE' && !connections.length) {
+    names.set('UNAVAILABLE', new Set());
+  }
+
+  return [...names].map(([code, accountNames]) => ({ code, accountNames: [...accountNames] }));
+}
